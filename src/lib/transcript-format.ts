@@ -1,4 +1,4 @@
-import type { TranscriptSegment } from '../types/transcript';
+import type { TranscriptInterim, TranscriptSegment } from '../types/transcript';
 
 export const GAP_SOURCE = 'gap';
 
@@ -67,4 +67,44 @@ export function groupSegments(segments: readonly TranscriptSegment[]): Transcrip
     });
   }
   return groups;
+}
+
+export interface StandaloneInterim {
+  speakerKey: string | null;
+  name: string;
+  text: string;
+  startMs: number;
+}
+
+/**
+ * Decides where each speaker's partial text goes. When that speaker's turn is the last block
+ * on screen, it continues that turn (returned by the group's id); otherwise it starts a block
+ * of its own after the transcript. Only the newest turn can be continued: partial text never
+ * appears in the middle of the transcript, where later speech has already been stored.
+ */
+export function placeInterims(
+  groups: readonly TranscriptGroup[],
+  interims: readonly TranscriptInterim[],
+  segments: readonly TranscriptSegment[],
+): { appended: Map<number, string>; standalone: StandaloneInterim[] } {
+  const appended = new Map<number, string>();
+  const standalone: StandaloneInterim[] = [];
+  const last = groups.at(-1);
+  for (const interim of interims) {
+    const text = interim.text.trim();
+    if (!text) continue;
+    if (last?.kind === 'speech' && last.speakerKey === interim.speakerKey) {
+      appended.set(last.id, text);
+      continue;
+    }
+    // A name not yet on the roster is borrowed from this speaker's earlier lines, if any.
+    const earlier = segments.findLast((s) => s.speakerKey === interim.speakerKey && s.speaker);
+    standalone.push({
+      speakerKey: interim.speakerKey,
+      name: speakerName(interim.speaker ? interim : (earlier ?? interim)),
+      text,
+      startMs: interim.startMs,
+    });
+  }
+  return { appended, standalone };
 }

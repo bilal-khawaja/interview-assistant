@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { TranscriptSegment } from "../db/schema";
 import { WakeHub } from "../log/wake";
+import { InterimHub } from "../producer/interim";
 import { CLOSE_CURSOR_AHEAD, CLOSE_INTERNAL_ERROR, CLOSE_SLOW_CONSUMER, type Frame } from "./frames";
 import { runTranscriptStream, type StreamDeps, type StreamSink } from "./transcript-stream";
 
@@ -227,6 +228,41 @@ describe("runTranscriptStream", () => {
     expect(JSON.stringify(frames[0])).not.toContain("ada@example.com");
     expect(JSON.stringify(frames[0])).not.toContain("123");
     expect(frames[1]).toMatchObject({ speakerKey: "spk_9", speaker: null });
+
+    ac.abort();
+    await done;
+  });
+
+  test("passes interim text for the meeting through, and only while the stream is open", async () => {
+    const interim = new InterimHub();
+    const h = harness([1], { interim });
+    const ac = new AbortController();
+    const done = runTranscriptStream(h.deps, h.sink, MEETING, 0, ac.signal);
+    await tick();
+
+    interim.publish(MEETING, { speakerKey: "user:a", text: "hel", startMs: 5, endMs: 9 });
+    interim.publish("other", { speakerKey: "user:a", text: "elsewhere", startMs: 5, endMs: 9 });
+    expect(h.frames.filter((f) => f.type === "interim")).toEqual([
+      { type: "interim", speakerKey: "user:a", speaker: null, text: "hel", startMs: 5, endMs: 9 },
+    ]);
+
+    ac.abort();
+    await done;
+    interim.publish(MEETING, { speakerKey: "user:a", text: "late", startMs: 5, endMs: 9 });
+    expect(h.frames.filter((f) => f.type === "interim")).toHaveLength(1);
+  });
+
+  test("a client that is falling behind skips interim text but keeps its segments", async () => {
+    const interim = new InterimHub();
+    const h = harness([1], { interim, maxBufferedBytes: 100 });
+    const ac = new AbortController();
+    const done = runTranscriptStream(h.deps, h.sink, MEETING, 0, ac.signal);
+    await tick();
+
+    h.setBuffered(80);
+    interim.publish(MEETING, { speakerKey: null, text: "skipped", startMs: 0, endMs: 1 });
+    expect(h.frames.some((f) => f.type === "interim")).toBe(false);
+    expect(h.closes).toEqual([]);
 
     ac.abort();
     await done;

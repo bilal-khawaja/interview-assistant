@@ -1,5 +1,6 @@
 import type {
   MeetingChangedEvent,
+  TranscriptInterimEvent,
   TranscriptResetEvent,
   TranscriptSegmentEvent,
   TranscriptStatusEvent,
@@ -11,6 +12,7 @@ import type {
  */
 export type TranscriptRendererHandlers = {
   onTranscriptSegment: (data: TranscriptSegmentEvent) => void;
+  onTranscriptInterim: (data: TranscriptInterimEvent) => void;
   onTranscriptStatus: (data: TranscriptStatusEvent) => void;
   onTranscriptReset: (data: TranscriptResetEvent) => void;
   onMeetingChanged: (data: MeetingChangedEvent) => void;

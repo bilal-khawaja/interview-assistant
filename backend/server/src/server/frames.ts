@@ -34,6 +34,19 @@ export type SegmentFrame = {
   createdAt: string;
 };
 
+/**
+ * Speech still in progress. Never stored and never replayed: it has no seq, and the stored
+ * segment for the same words follows. A newer interim from the same speaker replaces it.
+ */
+export type InterimFrame = {
+  type: "interim";
+  speakerKey: string | null;
+  speaker: SpeakerInfo | null;
+  text: string;
+  startMs: number;
+  endMs: number;
+};
+
 /** One chat message, as stored. seq is gapless per chat, so a client resumes with ?after=<last seq>. */
 export type MessageFrame = {
   type: "message";
@@ -58,6 +71,7 @@ export type RecoveredFrame = { type: "recovered" };
 export type Frame =
   | ReadyFrame
   | SegmentFrame
+  | InterimFrame
   | MessageFrame
   | HeartbeatFrame
   | ErrorFrame

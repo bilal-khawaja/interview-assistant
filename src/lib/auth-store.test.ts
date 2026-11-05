@@ -189,7 +189,7 @@ describe('guardRedirect', () => {
   });
 
   test('signed out goes to /login from anywhere else, and stays there', () => {
-    for (const path of ['/', '/ai', '/meetings', '/settings/account', '/realtime']) {
+    for (const path of ['/', '/ai', '/meetings', '/settings/account']) {
       expect(guardRedirect(out, path)).toBe('/login');
     }
     expect(guardRedirect(out, '/login')).toBeNull();

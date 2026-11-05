@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { AsyncQueue, QueueOverflowError } from "./async-queue";
-import { deepgramUrl, isCleanClose, parseDeepgramMessage } from "./deepgram";
+import {
+  deepgramUrl,
+  flushFluxTurn,
+  isCleanClose,
+  isFluxModel,
+  newFluxState,
+  parseDeepgramInterim,
+  parseDeepgramMessage,
+  parseFluxMessage,
+} from "./deepgram";
 
 const result = (overrides: Record<string, unknown> = {}) => ({
   type: "Results",
@@ -212,5 +221,111 @@ describe("isCleanClose", () => {
 
   test("server errors are never clean unless we initiated the close", () => {
     expect(isCleanClose(1011, false)).toBe(false);
+  });
+});
+
+describe("interim results", () => {
+  test("the URL asks for partial results only when interim is set", () => {
+    expect(deepgramUrl({ apiKey: "k" })).toContain("interim_results=false");
+    expect(deepgramUrl({ apiKey: "k", interim: true })).toContain("interim_results=true");
+  });
+
+  test("a partial result becomes text with offset timing", () => {
+    expect(parseDeepgramInterim(result({ is_final: false }), 10_000)).toEqual({
+      text: "Hello there",
+      startMs: 11_500,
+      endMs: 13_750,
+    });
+  });
+
+  test("final results, empty text and other messages are not interim", () => {
+    expect(parseDeepgramInterim(result({ is_final: true }), 0)).toBeNull();
+    expect(
+      parseDeepgramInterim(
+        result({ is_final: false, channel: { alternatives: [{ transcript: " ", words: [] }] } }),
+        0,
+      ),
+    ).toBeNull();
+    expect(parseDeepgramInterim({ type: "Metadata" }, 0)).toBeNull();
+    expect(parseDeepgramInterim(null, 0)).toBeNull();
+  });
+});
+
+describe("flux", () => {
+  const turn = (event: string, transcript: string, over: Record<string, unknown> = {}) => ({
+    type: "TurnInfo",
+    event,
+    transcript,
+    audio_window_start: 0,
+    audio_window_end: 3,
+    words: [
+      { word: "x", start: 0.5, end: 1 },
+      { word: "y", start: 2, end: 2.5 },
+    ],
+    ...over,
+  });
+
+  test("only a model starting with flux uses the v2 endpoint, without v1-only parameters", () => {
+    expect(isFluxModel("flux-general-en")).toBe(true);
+    expect(isFluxModel("nova-3")).toBe(false);
+    expect(isFluxModel(undefined)).toBe(false);
+
+    const url = new URL(deepgramUrl({ apiKey: "k", model: "flux-general-en", pcm: { sampleRate: 16_000 } }));
+    expect(url.pathname).toBe("/v2/listen");
+    expect(url.searchParams.get("model")).toBe("flux-general-en");
+    expect(url.searchParams.get("encoding")).toBe("linear16");
+    expect(url.searchParams.get("sample_rate")).toBe("16000");
+    expect(url.searchParams.get("eot_threshold")).toBe("0.7");
+    for (const v1Only of ["language", "diarize", "smart_format", "interim_results"]) {
+      expect(url.searchParams.has(v1Only)).toBe(false);
+    }
+    expect(new URL(deepgramUrl({ apiKey: "k" })).pathname).toBe("/v1/listen");
+  });
+
+  test("updates of a turn are interim text with word timing, and store nothing", () => {
+    const state = newFluxState();
+    const out = parseFluxMessage(turn("Update", " hello wor "), 10_000, state);
+    expect(out.segments).toEqual([]);
+    expect(out.interim).toEqual({ text: "hello wor", startMs: 10_500, endMs: 12_500 });
+    expect(state.pending).not.toBeNull();
+  });
+
+  test("the end of a turn is one segment holding the whole turn, and clears the pending turn", () => {
+    const state = newFluxState();
+    parseFluxMessage(turn("StartOfTurn", "hello"), 0, state);
+    const out = parseFluxMessage(turn("EndOfTurn", "Hello world."), 0, state);
+    expect(out.interim).toBeNull();
+    expect(out.segments).toEqual([
+      { text: "Hello world.", startMs: 500, endMs: 2500, speakerKey: null, source: "deepgram" },
+    ]);
+    expect(state.pending).toBeNull();
+    expect(flushFluxTurn(state)).toEqual([]);
+  });
+
+  test("a turn cut off by a dropped connection is still delivered, once", () => {
+    const state = newFluxState();
+    parseFluxMessage(turn("Update", "half a sentence"), 0, state);
+    expect(flushFluxTurn(state)).toEqual([
+      { text: "half a sentence", startMs: 500, endMs: 2500, speakerKey: null, source: "deepgram" },
+    ]);
+    expect(flushFluxTurn(state)).toEqual([]);
+  });
+
+  test("falls back to the audio window when a message carries no words", () => {
+    const out = parseFluxMessage(turn("EndOfTurn", "hi", { words: [], audio_window_start: 1, audio_window_end: 2 }), 0, newFluxState());
+    expect(out.segments[0]).toMatchObject({ startMs: 1000, endMs: 2000 });
+  });
+
+  test("a turn that ended before notBeforeMs is a resent repeat and is dropped", () => {
+    const out = parseFluxMessage(turn("EndOfTurn", "again"), 0, newFluxState(), 2_500);
+    expect(out.segments).toEqual([]);
+  });
+
+  test("empty text and other message types produce nothing", () => {
+    const state = newFluxState();
+    expect(parseFluxMessage(turn("EndOfTurn", "  "), 0, state)).toEqual({ segments: [], interim: null });
+    expect(parseFluxMessage(turn("Update", ""), 0, state)).toEqual({ segments: [], interim: null });
+    expect(parseFluxMessage({ type: "Connected" }, 0, state)).toEqual({ segments: [], interim: null });
+    expect(parseFluxMessage(null, 0, state)).toEqual({ segments: [], interim: null });
   });
 });

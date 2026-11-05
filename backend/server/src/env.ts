@@ -17,6 +17,11 @@ export const env = createEnv({
       .transform((value) => value.split(",").map((origin) => origin.trim()).filter(Boolean)),
     /** What an invite token is appended to in the link the owner copies. The desktop app registers this scheme. */
     INVITE_LINK_PREFIX: z.string().min(1).default("interview-assistant://join/"),
+    /** Model for live microphones: flux-general-en (turn-based, English) or nova-3. */
+    DEEPGRAM_LIVE_MODEL: z.enum(["flux-general-en", "nova-3"]).default("flux-general-en"),
+    /** Development: play YouTube meetings through a live microphone so they take the live path. Needs ffmpeg. */
+    YOUTUBE_AS_MIC: z.stringbool().default(false),
+    FFMPEG_PATH: z.string().min(1).optional(),
     YOUTUBE_URL: z.url().default("https://www.youtube.com/watch?v=7ARBJQn6QkM"),
     PORT: z.coerce.number().int().min(0).max(65535).default(3000),
     STREAM_ANSWER: z
@@ -37,6 +42,9 @@ export const env = createEnv({
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
     AUTH_TRUSTED_ORIGINS: process.env.AUTH_TRUSTED_ORIGINS,
     INVITE_LINK_PREFIX: process.env.INVITE_LINK_PREFIX,
+    DEEPGRAM_LIVE_MODEL: process.env.DEEPGRAM_LIVE_MODEL,
+    YOUTUBE_AS_MIC: process.env.YOUTUBE_AS_MIC,
+    FFMPEG_PATH: process.env.FFMPEG_PATH,
     YOUTUBE_URL: process.env.YOUTUBE_URL,
     PORT: process.env.PORT,
     STREAM_ANSWER: process.env.STREAM_ANSWER,

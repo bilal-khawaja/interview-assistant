@@ -39,6 +39,9 @@ export function createTranscriptRouter(service: MeetingService, deepLinks: DeepL
         case 'segment':
           handlers.onTranscriptSegment.send(message.event);
           break;
+        case 'interim':
+          handlers.onTranscriptInterim.send(message.event);
+          break;
         case 'status':
           handlers.onTranscriptStatus.send(message.event);
           break;

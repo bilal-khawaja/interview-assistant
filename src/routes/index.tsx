@@ -23,9 +23,9 @@ function App() {
                         interviews, alongside a dedicated chatbot for on-demand guidance — helping you
                         stay sharp, prepared, and confident at every step. Get started now
                     </p>
-                    <Link to="/realtime">
+                    <Link to="/meetings">
                         <Button size="sm" variant="outline">
-                            Realtime Assistant
+                            Meetings
                         </Button>
                     </Link>
                 </div>

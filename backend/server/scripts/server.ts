@@ -17,6 +17,7 @@ import { PRODUCER_LOCK } from "../src/log/append";
 import { createChatAgent, createSummarizerAgent } from "../src/mastra/agents";
 import { endOrphanedMeetings, startOrphanSweeper } from "../src/log/sweep";
 import { PgWakeBridge, WakeHub } from "../src/log/wake";
+import { InterimHub } from "../src/producer/interim";
 import { createAuth } from "../src/auth/auth";
 import { InviteRepository, MemberRepository } from "../src/db/repositories/invite.repository";
 import { createApp } from "../src/server/app";
@@ -74,7 +75,9 @@ await runner.recover();
 for (const chat of await chats.listConversational()) host.start(chat.meetingId, chat.id);
 
 const meetings = new MeetingRepository(db);
+const interim = new InterimHub();
 const meetingController = new MeetingController({
+  interim,
   sql,
   meetings,
   segments,
@@ -82,6 +85,9 @@ const meetingController = new MeetingController({
   runner,
   host,
   deepgramApiKey: env.DEEPGRAM_API_KEY,
+  liveModel: env.DEEPGRAM_LIVE_MODEL,
+  youtubeAsMicrophone: env.YOUTUBE_AS_MIC,
+  ffmpegPath: env.FFMPEG_PATH,
   speakers: new SpeakerBinder(db),
   spoolDir: "spool",
 });
@@ -95,6 +101,7 @@ const auth = createAuth({
 
 const app = createApp({
   auth,
+  interim,
   meetings,
   meetingApi: meetingController,
   invites: {

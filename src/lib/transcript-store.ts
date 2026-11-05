@@ -5,6 +5,8 @@ import type {
   MeetingChangedEvent,
   StartMeetingInput,
   StreamStatus,
+  TranscriptInterim,
+  TranscriptInterimEvent,
   TranscriptResetEvent,
   TranscriptSegment,
   TranscriptSegmentEvent,
@@ -26,6 +28,8 @@ export interface TranscriptApi {
   sendAudio(data: Uint8Array): Promise<unknown>;
   listen(handlers: {
     onSegment: (e: TranscriptSegmentEvent) => void;
+    /** Optional: speech in progress, shown until the segment for it arrives. */
+    onInterim?: (e: TranscriptInterimEvent) => void;
     onStatus: (e: TranscriptStatusEvent) => void;
     onReset: (e: TranscriptResetEvent) => void;
     onMeeting: (e: MeetingChangedEvent) => void;
@@ -55,6 +59,8 @@ export interface MeetingsState {
   /** The meeting on screen: live, or one opened from the list. */
   meeting: Meeting | null;
   segments: TranscriptSegment[];
+  /** Speech in progress, at most one per speaker. Disposable: replaced by the next one or by the stored segment. */
+  interims: TranscriptInterim[];
   status: StreamStatus | null;
   detail: string | null;
   /** This window started a meeting that is still running. */
@@ -84,12 +90,17 @@ export const BACKEND_URL_KEY = 'transcript.backendUrl';
 export const MIC_DEVICE_KEY = 'transcript.micDeviceId';
 export const DEFAULT_BACKEND_URL = 'http://localhost:3000';
 
+/** Slack when matching partial text to the stored segment that covers it: both round to the millisecond. */
+const INTERIM_OVERLAP_MS = 50;
+/** How long partial text stays without a newer one or its segment. */
+const INTERIM_TTL_MS = 5_000;
+
 // Audio captured while the start request is in flight: five seconds is plenty for a click.
 const MAX_PREBUFFER_CHUNKS = 50;
 
 const initialState = (backendUrl: string): MeetingsState => ({
   meeting: null,
-  segments: [],
+  segments: [], interims: [],
   status: null,
   detail: null,
   runningHere: false,
@@ -114,6 +125,9 @@ export class TranscriptStore {
   private mic: RunningMic | null = null;
   private started = false;
   private unlisten: (() => void) | null = null;
+  private interimTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When each speaker's partial text last changed, for expiring stale ones. */
+  private readonly interimAt = new Map<string | null, number>();
   /** Bumped by reset(), so an answer that was in flight for the previous account is dropped. */
   private epoch = 0;
 
@@ -167,6 +181,7 @@ export class TranscriptStore {
     this.started = true;
     this.unlisten = this.api.listen({
       onSegment: (e) => this.onSegment(e),
+      onInterim: (e) => this.onInterim(e),
       onStatus: (e) => this.onStatus(e),
       onReset: (e) => this.onReset(e),
       onMeeting: (e) => this.onMeeting(e),
@@ -189,6 +204,7 @@ export class TranscriptStore {
   dispose(): void {
     this.unlisten?.();
     this.unlisten = null;
+    clearTimeout(this.interimTimer);
     this.stopMic();
     this.started = false;
   }
@@ -208,7 +224,7 @@ export class TranscriptStore {
   private async resume(meeting: Meeting, owned: boolean, speaking: boolean): Promise<void> {
     this.set({
       meeting,
-      segments: [],
+      segments: [], interims: [],
       status: null,
       detail: null,
       runningHere: owned && meeting.status === 'live',
@@ -389,7 +405,9 @@ export class TranscriptStore {
       });
       return false;
     }
-    const speaking = speak && meeting.status === 'live' && meeting.source === 'live';
+    // The microphone can die while the join request is in flight (unplugged, permission revoked).
+    // Then the meeting is still joined, but only as a listener: nothing is being said from here.
+    const speaking = speak && this.state.micActive && meeting.status === 'live' && meeting.source === 'live';
     ready = true;
     if (speaking) for (const chunk of prebuffer) void this.api.sendAudio(chunk).catch(() => undefined);
     else this.stopMic();
@@ -397,7 +415,7 @@ export class TranscriptStore {
     this.set({
       joining: false,
       meeting,
-      segments: [],
+      segments: [], interims: [],
       status: null,
       detail: null,
       speakingHere: speaking,
@@ -418,14 +436,14 @@ export class TranscriptStore {
       return;
     }
     await this.api.unsubscribe();
-    this.set({ ending: false, speakingHere: false, meeting: null, segments: [], status: null, detail: null });
+    this.set({ ending: false, speakingHere: false, meeting: null, segments: [], interims: [], status: null, detail: null });
     void this.refreshMeetings();
   }
 
   /** Shows a stored or finished meeting. Not allowed while this window is running or speaking in one. */
   async openMeeting(meetingId: string): Promise<void> {
     if (this.state.runningHere || this.state.speakingHere) return;
-    this.set({ segments: [], status: null, detail: null, error: null });
+    this.set({ segments: [], interims: [], status: null, detail: null, error: null });
     const epoch = this.epoch;
     const result = await this.api.subscribe(meetingId);
     if (epoch !== this.epoch) return;
@@ -439,7 +457,7 @@ export class TranscriptStore {
   async closeMeeting(): Promise<void> {
     if (this.state.runningHere || this.state.speakingHere) return;
     await this.api.unsubscribe();
-    this.set({ meeting: null, segments: [], status: null, detail: null });
+    this.set({ meeting: null, segments: [], interims: [], status: null, detail: null });
   }
 
   // --- microphone ---
@@ -463,7 +481,9 @@ export class TranscriptStore {
         onLevel: (level) => this.set({ micLevel: level }),
         onEnded: (reason) => {
           this.stopMic();
-          this.set({ error: reason });
+          // A participant whose microphone died is no longer speaking, only following along.
+          const joined = this.state.meeting?.role === 'participant';
+          this.set({ error: reason, ...(joined ? { speakingHere: false } : {}) });
         },
       });
     } catch (error) {
@@ -486,7 +506,7 @@ export class TranscriptStore {
     const switched = this.state.meeting?.id !== meeting.id;
     this.set({
       meeting,
-      ...(switched ? { segments: [], status: null, detail: null } : {}),
+      ...(switched ? { segments: [], interims: [], status: null, detail: null } : {}),
     });
     if (meeting.status === 'ended') this.onMeetingOver(meeting.id);
   }
@@ -510,7 +530,7 @@ export class TranscriptStore {
     this.stopMic();
     this.set({
       meeting: null,
-      segments: [],
+      segments: [], interims: [],
       status: null,
       detail: null,
       speakingHere: false,
@@ -532,11 +552,44 @@ export class TranscriptStore {
     if (this.state.meeting?.id !== meetingId) return;
     const last = this.state.segments.at(-1);
     if (last && segment.seq <= last.seq) return;
-    this.set({ segments: [...this.state.segments, segment] });
+    // The stored segment replaces the speaker's partial text for the words it covers. Partial
+    // text that starts after the segment ends belongs to what is still being said, and stays.
+    const interims = this.state.interims.filter(
+      (i) => i.speakerKey !== segment.speakerKey || i.startMs >= segment.endMs - INTERIM_OVERLAP_MS,
+    );
+    this.set({
+      segments: [...this.state.segments, segment],
+      ...(interims.length !== this.state.interims.length ? { interims } : {}),
+    });
+  }
+
+  private onInterim({ meetingId, interim }: TranscriptInterimEvent): void {
+    if (this.state.meeting?.id !== meetingId) return;
+    if (!interim.text.trim()) return;
+    // Text the stored transcript already covers (a late partial after its segment) is not shown.
+    const covered = this.state.segments.some(
+      (s) => s.speakerKey === interim.speakerKey && s.endMs - INTERIM_OVERLAP_MS > interim.startMs,
+    );
+    if (covered) return;
+    const others = this.state.interims.filter((i) => i.speakerKey !== interim.speakerKey);
+    this.interimAt.set(interim.speakerKey, Date.now());
+    this.set({ interims: [...others, interim] });
+    this.scheduleInterimExpiry();
+  }
+
+  /** A partial that never gets its segment (a silent stretch, a dropped link) must not linger. */
+  private scheduleInterimExpiry(): void {
+    clearTimeout(this.interimTimer);
+    this.interimTimer = setTimeout(() => {
+      const cutoff = Date.now() - INTERIM_TTL_MS;
+      const fresh = this.state.interims.filter((i) => (this.interimAt.get(i.speakerKey) ?? 0) > cutoff);
+      if (fresh.length !== this.state.interims.length) this.set({ interims: fresh });
+      if (fresh.length > 0) this.scheduleInterimExpiry();
+    }, INTERIM_TTL_MS);
   }
 
   private onReset({ meetingId }: TranscriptResetEvent): void {
     if (this.state.meeting?.id !== meetingId) return;
-    this.set({ segments: [] });
+    this.set({ segments: [], interims: [] });
   }
 }

@@ -140,6 +140,41 @@
     body {
         @apply bg-background text-foreground font-sans;
     }
+
+    /* Electron drag regions swallow clicks. Every interactive element opts out so the
+       title-bar drag strip never steals a press on a button beneath it. */
+    button,
+    a,
+    input,
+    textarea,
+    select,
+    label,
+    [role="button"],
+    [role="menuitem"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="combobox"] {
+        -webkit-app-region: no-drag;
+    }
+
+    /* Small buttons get an invisible hit area of at least 32px centred on the button, so
+       a press near the middle always lands. */
+    button:not([role="menuitem"]):not([role="option"]),
+    [role="button"] {
+        position: relative;
+    }
+
+    button:not([role="menuitem"]):not([role="option"])::after,
+    [role="button"]::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: max(100%, 32px);
+        height: max(100%, 32px);
+        transform: translate(-50%, -50%);
+    }
 }
 
 .inline-code {

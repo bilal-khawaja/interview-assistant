@@ -101,7 +101,7 @@ async function account(name: string): Promise<Window> {
 beforeAll(async () => {
   if (!enabled) return;
   await deepgram.start();
-  backend = new BackendProcess(BACKEND_DIR, { DEEPGRAM_API_KEY: 'matrix', DEEPGRAM_WS_URL: deepgram.url });
+  backend = new BackendProcess(BACKEND_DIR, { DEEPGRAM_API_KEY: 'matrix', DEEPGRAM_WS_URL: deepgram.url, DEEPGRAM_LIVE_MODEL: 'nova-3' });
   await backend.start();
 }, 60_000);
 

@@ -69,6 +69,20 @@ export interface TranscriptSegmentEvent {
   segment: TranscriptSegment;
 }
 
+/** Speech still being spoken. Never stored: the next one replaces it and the segment that follows supersedes it. */
+export interface TranscriptInterim {
+  speakerKey: string | null;
+  speaker: SpeakerInfo | null;
+  text: string;
+  startMs: number;
+  endMs: number;
+}
+
+export interface TranscriptInterimEvent {
+  meetingId: string;
+  interim: TranscriptInterim;
+}
+
 /** The sequence restarted from zero (the server's log is behind the client's cursor); clear what you hold. */
 export interface TranscriptResetEvent {
   meetingId: string;

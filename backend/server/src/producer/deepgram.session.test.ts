@@ -45,6 +45,18 @@ class FakeSocket {
       }),
     });
   }
+  turn(event: string, transcript: string, start = 0, end = 1) {
+    this.onmessage?.({
+      data: JSON.stringify({
+        type: "TurnInfo",
+        event,
+        transcript,
+        audio_window_start: start,
+        audio_window_end: end,
+        words: [{ word: transcript, start, end }],
+      }),
+    });
+  }
   raw(data: string) {
     this.onmessage?.({ data });
   }
@@ -453,5 +465,32 @@ describe("transcribeAudio unreadable messages", () => {
     }, 15);
     const out = await collect(transcribeAudio(options, chunks(4, 20), abort.signal, 0));
     expect(out).toHaveLength(6);
+  });
+});
+
+describe("transcribeAudio with flux", () => {
+  test("a finished turn is one segment, and a turn cut off by a drop is still delivered", async () => {
+    const { sockets, options } = harness({ model: "flux-general-en", pcm: { sampleRate: 16_000 }, interim: true });
+    const interims: string[] = [];
+    options.onInterim = (i) => interims.push(i.text);
+    const abort = new AbortController();
+
+    void (async () => {
+      while (sockets[0]?.readyState !== 1) await Bun.sleep(1);
+      sockets[0].turn("StartOfTurn", "hello", 0, 1);
+      sockets[0].turn("EndOfTurn", "Hello there.", 0, 2);
+      sockets[0].turn("Update", "and then", 3, 4);
+      sockets[0].drop(1006);
+    })();
+
+    const out: SourceSegment[] = [];
+    for await (const segment of transcribeAudio(options, chunks(4, 25, abort.signal), abort.signal, 0)) {
+      out.push(segment);
+      if (out.some((s) => s.text === "and then")) abort.abort();
+    }
+
+    expect(out.filter((s) => s.source !== "gap").map((s) => s.text)).toEqual(["Hello there.", "and then"]);
+    expect(interims).toEqual(["hello", "and then"]);
+    expect(sockets[0]!.sent.some((d) => typeof d === "string" && d.includes("KeepAlive"))).toBe(false);
   });
 });

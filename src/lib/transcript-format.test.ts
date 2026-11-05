@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { TranscriptSegment } from '../types/transcript';
-import { formatClock, groupSegments, speakerIndex, speakerName } from './transcript-format';
+import type { TranscriptInterim, TranscriptSegment } from '../types/transcript';
+import { formatClock, groupSegments, placeInterims, speakerIndex, speakerName } from './transcript-format';
 
 const seg = (seq: number, over: Partial<TranscriptSegment> = {}): TranscriptSegment => ({
   seq,
@@ -78,5 +78,53 @@ describe('groupSegments', () => {
     const after = groupSegments([seg(1), seg(2, { text: '  ' }), seg(3)]);
     expect(before.map((g) => g.id)).toEqual([1]);
     expect(after.map((g) => g.id)).toEqual([1]);
+  });
+});
+
+describe('placeInterims', () => {
+  const partial = (speakerKey: string | null, text: string, over: Partial<TranscriptInterim> = {}): TranscriptInterim => ({
+    speakerKey,
+    speaker: null,
+    text,
+    startMs: 9000,
+    endMs: 9500,
+    ...over,
+  });
+
+  test('continues the newest turn when the same speaker is still talking', () => {
+    const segments = [seg(1), seg(2)];
+    const groups = groupSegments(segments);
+    const { appended, standalone } = placeInterims(groups, [partial('spk_0', ' and then ')], segments);
+    expect(appended.get(groups[0]!.id)).toBe('and then');
+    expect(standalone).toEqual([]);
+  });
+
+  test('starts its own block when another speaker took the last turn, or there is no transcript yet', () => {
+    const segments = [seg(1, { speakerKey: 'spk_1' })];
+    const groups = groupSegments(segments);
+    const { appended, standalone } = placeInterims(groups, [partial('spk_0', 'hello')], segments);
+    expect(appended.size).toBe(0);
+    expect(standalone).toMatchObject([{ speakerKey: 'spk_0', text: 'hello', name: 'Speaker 1' }]);
+
+    expect(placeInterims([], [partial(null, 'first words')], []).standalone).toHaveLength(1);
+  });
+
+  test('borrows a name from the speaker’s earlier lines when the partial carries none', () => {
+    const named = {
+      key: 'user:a',
+      participantId: 'p',
+      role: 'host',
+      label: null,
+      person: { id: 'x', fullName: 'Ada Lovelace', organization: null, jobTitle: null },
+    };
+    const segments = [seg(1, { speakerKey: 'user:a', speaker: named }), seg(2, { speakerKey: 'user:b' })];
+    const groups = groupSegments(segments);
+    const { standalone } = placeInterims(groups, [partial('user:a', 'one more thing')], segments);
+    expect(standalone[0]?.name).toBe('Ada Lovelace');
+  });
+
+  test('ignores blank partial text', () => {
+    const { appended, standalone } = placeInterims([], [partial('spk_0', '   ')], []);
+    expect(appended.size + standalone.length).toBe(0);
   });
 });

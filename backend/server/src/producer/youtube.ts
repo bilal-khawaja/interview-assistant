@@ -13,9 +13,9 @@ export type YoutubeOptions = {
 const BURST_SECONDS = 5;
 const CHUNK_BYTES = 1_000_000;
 
-type ClientProfile = { name: "VISIONOS" | "IOS"; userAgent: string };
+export type ClientProfile = { name: "VISIONOS" | "IOS"; userAgent: string };
 
-const CLIENT_PROFILES: readonly ClientProfile[] = [
+export const CLIENT_PROFILES: readonly ClientProfile[] = [
   {
     name: "VISIONOS",
     userAgent:
@@ -160,14 +160,14 @@ export async function primed<T>(source: AsyncIterable<T>): Promise<AsyncGenerato
   })();
 }
 
-type ResolvedAudio = {
+export type ResolvedAudio = {
   url: string;
   contentLength: number;
   bytesPerSecond: number;
   userAgent: string;
 };
 
-async function resolveAudio(
+export async function resolveAudio(
   youtube: Innertube,
   videoId: string,
   profile: ClientProfile,

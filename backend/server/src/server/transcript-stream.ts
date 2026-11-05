@@ -2,6 +2,7 @@ import type { MeetingParticipantRepository } from "../db/repositories/participan
 import type { SegmentRepository } from "../db/repositories/segment.repository";
 import type { TranscriptSegment } from "../db/schema";
 import { consume } from "../log/consume";
+import type { InterimHub } from "../producer/interim";
 import { createRetrying } from "./db-retry";
 import type { WakeHub } from "../log/wake";
 import {
@@ -13,6 +14,9 @@ import {
   type SpeakerInfo,
 } from "./frames";
 
+/** How long to wait before asking again for a speaker the roster did not have. */
+const INTERIM_ROSTER_RETRY_MS = 3_000;
+
 export type StreamSink = {
   send(frame: Frame): void;
   bufferedAmount(): number;
@@ -23,6 +27,8 @@ export type StreamDeps = {
   segments: Pick<SegmentRepository, "head" | "readAfter">;
   participants: Pick<MeetingParticipantRepository, "listForMeeting">;
   hub: WakeHub;
+  /** Partial text of speech in progress. Without it the stream carries only stored segments. */
+  interim?: InterimHub;
   heartbeatMs: number;
   maxBufferedBytes: number;
   batchSize?: number;
@@ -40,6 +46,7 @@ export async function runTranscriptStream(
   signal: AbortSignal,
 ): Promise<void> {
   let heartbeat: Timer | undefined;
+  let unsubscribeInterim: (() => void) | undefined;
   const retrying = createRetrying((frame) => sink.send(frame), signal, deps);
 
   try {
@@ -66,6 +73,34 @@ export async function runTranscriptStream(
     heartbeat = setInterval(() => {
       sink.send({ type: "heartbeat", at: new Date().toISOString() });
     }, deps.heartbeatMs);
+
+    if (deps.interim) {
+      let roster = new Map<string, SpeakerInfo>();
+      let rosterAt = 0;
+      const refreshRoster = () => {
+        rosterAt = Date.now();
+        retrying(() => speakerRoster(deps, meetingId), roster)
+          .then((fresh) => void (roster = fresh))
+          .catch(() => undefined);
+      };
+      refreshRoster();
+      unsubscribeInterim = deps.interim.subscribe(meetingId, (interim) => {
+        // Partial text is disposable: a client that is not keeping up skips it rather than
+        // falling further behind on the segments that matter.
+        if (sink.bufferedAmount() > deps.maxBufferedBytes / 2) return;
+        if (interim.speakerKey && !roster.has(interim.speakerKey) && Date.now() - rosterAt > INTERIM_ROSTER_RETRY_MS) {
+          refreshRoster();
+        }
+        sink.send({
+          type: "interim",
+          speakerKey: interim.speakerKey,
+          speaker: interim.speakerKey ? (roster.get(interim.speakerKey) ?? null) : null,
+          text: interim.text,
+          startMs: interim.startMs,
+          endMs: interim.endMs,
+        });
+      });
+    }
 
     const batches = consume(
       {
@@ -104,6 +139,7 @@ export async function runTranscriptStream(
     sink.close(CLOSE_INTERNAL_ERROR, "stream failed");
   } finally {
     clearInterval(heartbeat);
+    unsubscribeInterim?.();
   }
 }
 

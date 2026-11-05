@@ -4,6 +4,7 @@ import type {
   Meeting,
   MeetingChangedEvent,
   StartMeetingInput,
+  TranscriptInterimEvent,
   TranscriptResetEvent,
   TranscriptSegment,
   TranscriptSegmentEvent,
@@ -117,6 +118,9 @@ class FakeApi implements TranscriptApi {
   }
   reset(e: TranscriptResetEvent) {
     this.handlers.onReset(e);
+  }
+  interim(e: TranscriptInterimEvent) {
+    this.handlers.onInterim?.(e);
   }
   changed(e: MeetingChangedEvent) {
     this.handlers.onMeeting(e);
@@ -256,6 +260,54 @@ describe('TranscriptStore', () => {
     expect(store.getState().segments.map((s) => s.text)).toEqual(['s1', 's2']);
     api.reset({ meetingId: 'm1' });
     expect(store.getState().segments).toEqual([]);
+  });
+
+  test('partial text shows per speaker, is replaced by the next, and gives way to its stored segment', async () => {
+    await store.startMeeting({ source: 'live' });
+    api.changed({ meeting: meeting() });
+    const partial = (speakerKey: string | null, text: string, startMs: number) => ({
+      meetingId: 'm1',
+      interim: { speakerKey, speaker: null, text, startMs, endMs: startMs + 500 },
+    });
+    api.interim(partial('spk_0', 'hel', 1000));
+    api.interim(partial('spk_0', 'hello wor', 1000));
+    api.interim(partial('spk_1', 'hi', 1200));
+    expect(store.getState().interims.map((i) => i.text)).toEqual(['hello wor', 'hi']);
+
+    // spk_0's segment covers its partial; spk_1's stays.
+    api.segment({ meetingId: 'm1', segment: segment(1) });
+    expect(store.getState().interims.map((i) => i.text)).toEqual(['hi']);
+  });
+
+  test('partial text that starts after the stored segment is kept, and a late partial for stored words is ignored', async () => {
+    await store.startMeeting({ source: 'live' });
+    api.changed({ meeting: meeting() });
+    const partial = (text: string, startMs: number) => ({
+      meetingId: 'm1',
+      interim: { speakerKey: 'spk_0', speaker: null, text, startMs, endMs: startMs + 500 },
+    });
+    api.interim(partial('next sentence', 1900));
+    api.segment({ meetingId: 'm1', segment: segment(1) }); // covers 1000..1900
+    expect(store.getState().interims.map((i) => i.text)).toEqual(['next sentence']);
+
+    api.interim(partial('stale', 1000));
+    expect(store.getState().interims.map((i) => i.text)).toEqual(['next sentence']);
+  });
+
+  test('partial text for another meeting, or empty, is ignored, and a reset clears it', async () => {
+    await store.startMeeting({ source: 'live' });
+    api.changed({ meeting: meeting() });
+    const make = (meetingId: string, text: string) => ({
+      meetingId,
+      interim: { speakerKey: 'spk_0', speaker: null, text, startMs: 5000, endMs: 5500 },
+    });
+    api.interim(make('other', 'nope'));
+    api.interim(make('m1', '  '));
+    expect(store.getState().interims).toEqual([]);
+    api.interim(make('m1', 'yes'));
+    expect(store.getState().interims).toHaveLength(1);
+    api.reset({ meetingId: 'm1' });
+    expect(store.getState().interims).toEqual([]);
   });
 
   test('stream status and its detail are tracked for the open meeting only', async () => {
@@ -444,6 +496,24 @@ describe('TranscriptStore joining a meeting', () => {
     release();
     await joining;
     expect(api.audio.map((c) => c[0])).toEqual([1, 2]);
+  });
+
+  test('a microphone that dies while the join is in flight joins as a listener, not as a speaker', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const original = api.join.bind(api);
+    api.join = async (token, speak) => {
+      await gate;
+      return original(token, speak);
+    };
+    const joining = store.joinMeeting(LINK, { speak: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    mic.options.onEnded('The microphone was disconnected.');
+    release();
+    expect(await joining).toBe(true);
+    expect(store.getState()).toMatchObject({ speakingHere: false, micActive: false, meeting: { role: 'participant' } });
+    expect(store.getState().error).toContain('disconnected');
   });
 
   test('joining without the microphone only listens', async () => {

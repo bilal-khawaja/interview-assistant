@@ -2,7 +2,10 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import {
     IconBrandYoutube,
+    IconChevronLeft,
+    IconChevronRight,
     IconDoorExit,
+    IconHistory,
     IconLink,
     IconMessageChatbot,
     IconMicrophone,
@@ -13,11 +16,13 @@ import {
 } from '@tabler/icons-react';
 import { JoinMeetingDialog } from '@/components/meetings/join-meeting-dialog';
 import { MeetingList } from '@/components/meetings/meeting-list';
+import { MeetingPeople } from '@/components/meetings/meeting-people';
 import { MembersDialog } from '@/components/meetings/members-dialog';
 import { StartMeetingDialog } from '@/components/meetings/start-meeting-dialog';
 import { StatusChip } from '@/components/meetings/status-chip';
 import { TranscriptView } from '@/components/meetings/transcript-view';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -27,7 +32,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
 import { AppSidebar, AppSidebarInset } from '@/layout/sidebar';
 import { OpenChatMenu } from '@/components/meetings/open-chat-menu';
@@ -54,6 +59,37 @@ function MicMeter({ level }: { level: number }) {
     );
 }
 
+/**
+ * Once a meeting goes live the sidebar is hidden and an arrow opens or closes it, so the transcript has
+ * the room. Ending the meeting does not bring the sidebar back: only the arrow does. Until a meeting has
+ * been live on this page it behaves as everywhere else.
+ */
+function SidebarToggle({ live }: { live: boolean }) {
+    const { open, setOpen, isMobile } = useSidebar();
+    const [meetingSeen, setMeetingSeen] = useState(live);
+    useEffect(() => {
+        if (!live) return;
+        setMeetingSeen(true);
+        setOpen(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [live]);
+
+    if (!meetingSeen) return <SidebarTrigger />;
+    const Arrow = open && !isMobile ? IconChevronLeft : IconChevronRight;
+    return (
+        <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            aria-label={open ? 'Hide sidebar' : 'Show sidebar'}
+            title={open ? 'Hide sidebar' : 'Show sidebar'}
+            onClick={() => setOpen(!open)}
+        >
+            <Arrow className="size-4" />
+        </Button>
+    );
+}
+
 function MeetingsPage() {
     const state = useMeetings();
     const [startOpen, setStartOpen] = useState(false);
@@ -75,6 +111,15 @@ function MeetingsPage() {
     const [chatError, setChatError] = useState<string | null>(null);
     const navigate = useNavigate();
     const { meeting, runningHere, speakingHere } = state;
+    // Like the app sidebar: a meeting going live hides the recent-meetings list, and it stays hidden
+    // after the meeting ends until its button is clicked.
+    const [recentOpen, setRecentOpen] = useState(true);
+    const [recentArmed, setRecentArmed] = useState(runningHere);
+    useEffect(() => {
+        if (!runningHere) return;
+        setRecentArmed(true);
+        setRecentOpen(false);
+    }, [runningHere]);
     const isOwner = meeting?.role === 'owner';
     const isParticipant = meeting?.role === 'participant';
 
@@ -102,7 +147,19 @@ function MeetingsPage() {
                     className="flex shrink-0 items-center gap-2 border-b px-2 py-2"
                     style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
                 >
-                    <SidebarTrigger />
+                    <SidebarToggle live={runningHere} />
+                    {recentArmed && (
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            aria-label={recentOpen ? 'Hide recent meetings' : 'Show recent meetings'}
+                            title={recentOpen ? 'Hide recent meetings' : 'Show recent meetings'}
+                            onClick={() => setRecentOpen((open) => !open)}
+                        >
+                            <IconHistory className="size-4" />
+                        </Button>
+                    )}
                     <h1 className="text-base font-semibold">Meetings</h1>
                     <div className="ml-auto flex items-center gap-2">
                         {meeting && isOwner && <OpenChatMenu key={meeting.id} meeting={meeting} />}
@@ -195,10 +252,12 @@ function MeetingsPage() {
                     </Alert>
                 )}
 
-                <div className="grid min-h-0 flex-1 grid-cols-[17rem_1fr]">
-                    <aside className="flex min-h-0 flex-col border-r py-3">
-                        <MeetingList state={state} />
-                    </aside>
+                <div className={cn('grid min-h-0 flex-1', recentOpen ? 'grid-cols-[17rem_1fr]' : 'grid-cols-[1fr]')}>
+                    {recentOpen && (
+                        <aside className="flex min-h-0 flex-col border-r py-3">
+                            <MeetingList state={state} />
+                        </aside>
+                    )}
 
                     <section className="flex min-h-0 min-w-0 flex-col">
                         {meeting ? (
@@ -231,6 +290,8 @@ function MeetingsPage() {
                                     )}
                                 </div>
 
+                                <MeetingPeople key={meeting.id} meeting={meeting} />
+
                                 {trouble && (
                                     <Alert className="mx-4 mt-3 w-auto">
                                         <AlertDescription>
@@ -257,6 +318,7 @@ function MeetingsPage() {
 
                                 <TranscriptView
                                     segments={state.segments}
+                                    interims={state.interims}
                                     emptyHint={
                                         meeting.status === 'ended'
                                             ? 'This meeting has no transcript.'

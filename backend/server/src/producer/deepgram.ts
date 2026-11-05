@@ -13,6 +13,11 @@ export type SocketFactory = (url: string, protocols: string[]) => WebSocket;
 
 export type DeepgramOptions = {
   apiKey: string;
+  /**
+   * Default nova-3. A model starting with "flux" (flux-general-en) uses Deepgram's turn-based
+   * v2 endpoint: English only, no speaker labels, and a segment is a whole turn of speech, so
+   * it suits one person's microphone. It needs pcm input.
+   */
   model?: string;
   language?: string;
   /**
@@ -21,6 +26,13 @@ export type DeepgramOptions = {
    */
   pcm?: { sampleRate: number; channels?: number };
   diarize?: boolean;
+  /**
+   * Ask Deepgram for partial results and report them through onInterim. They are never
+   * yielded as segments: only final results are, so the stored transcript is unchanged.
+   */
+  interim?: boolean;
+  /** Called with each partial result of the speech in progress. Needs interim. */
+  onInterim?: (interim: DeepgramInterim) => void;
   reconnect?: Partial<ReconnectPolicy>;
   maxBuffered?: number;
   flushTimeoutMs?: number;
@@ -54,6 +66,8 @@ const DEFAULT_REPLAY_BUFFER_MS = 120_000;
 const PIECE_MS = 500;
 const NOT_BEFORE_SLACK_MS = 20;
 
+export type DeepgramInterim = { text: string; startMs: number; endMs: number };
+
 export class UnreadableStreamError extends Error {
   constructor(readonly count: number) {
     super(`deepgram sent ${count} unreadable messages in a row`);
@@ -79,13 +93,19 @@ type DeepgramResults = {
   };
 };
 
+export const FLUX_EOT_THRESHOLD = 0.7;
+export const FLUX_EOT_TIMEOUT_MS = 5_000;
+
+export const isFluxModel = (model: string | undefined): boolean => model?.startsWith("flux") === true;
+
 export function deepgramUrl(options: DeepgramOptions): string {
+  if (isFluxModel(options.model)) return fluxUrl(options);
   const params = new URLSearchParams({
     model: options.model ?? "nova-3",
     language: options.language ?? "en",
     diarize: String(options.diarize ?? true),
     smart_format: "true",
-    interim_results: "false",
+    interim_results: String(options.interim === true),
   });
   if (options.pcm) {
     params.set("encoding", "linear16");
@@ -93,6 +113,78 @@ export function deepgramUrl(options: DeepgramOptions): string {
     params.set("channels", String(options.pcm.channels ?? 1));
   }
   return `${process.env.DEEPGRAM_WS_URL?.trim() || "wss://api.deepgram.com/v1/listen"}?${params}`;
+}
+
+function fluxUrl(options: DeepgramOptions): string {
+  // v2 takes neither language, diarize, smart_format nor interim_results: turns arrive as
+  // they develop, and punctuation and casing are already in the text.
+  const params = new URLSearchParams({
+    model: options.model ?? "flux-general-en",
+    eot_threshold: String(FLUX_EOT_THRESHOLD),
+    eot_timeout_ms: String(FLUX_EOT_TIMEOUT_MS),
+  });
+  if (options.pcm) {
+    params.set("encoding", "linear16");
+    params.set("sample_rate", String(options.pcm.sampleRate));
+  }
+  return `${process.env.DEEPGRAM_FLUX_WS_URL?.trim() || "wss://api.deepgram.com/v2/listen"}?${params}`;
+}
+
+type FluxTurnInfo = {
+  type?: string;
+  event?: string;
+  transcript?: string;
+  audio_window_start?: number;
+  audio_window_end?: number;
+  words?: { start?: number; end?: number }[];
+};
+
+/** What Flux has said so far of the turn in progress. Each update carries the whole turn. */
+export type FluxTurn = { text: string; startMs: number; endMs: number };
+
+export type FluxState = { pending: FluxTurn | null };
+
+export const newFluxState = (): FluxState => ({ pending: null });
+
+/**
+ * Reads one Flux message. Updates of a turn become interim text; the turn's end becomes one
+ * segment holding everything said in it, with the timing of its first and last word. Flux
+ * does not label speakers, so a segment's speaker is left for the caller to set.
+ */
+export function parseFluxMessage(
+  message: unknown,
+  baseMs: number,
+  state: FluxState,
+  notBeforeMs?: number,
+): { segments: SourceSegment[]; interim: DeepgramInterim | null } {
+  const turn = message as FluxTurnInfo;
+  if (turn?.type !== "TurnInfo") return { segments: [], interim: null };
+
+  const text = turn.transcript?.trim() ?? "";
+  const first = turn.words?.find((w) => typeof w.start === "number")?.start;
+  const last = turn.words?.findLast((w) => typeof w.end === "number")?.end;
+  const startMs = baseMs + Math.round((first ?? turn.audio_window_start ?? 0) * 1000);
+  const endMs = Math.max(startMs, baseMs + Math.round((last ?? turn.audio_window_end ?? 0) * 1000));
+
+  if (turn.event === "EndOfTurn") {
+    state.pending = null;
+    // Audio resent after a reconnect can repeat a turn that was already stored.
+    if (!text || (notBeforeMs !== undefined && endMs <= notBeforeMs)) return { segments: [], interim: null };
+    return { segments: [{ text, startMs, endMs, speakerKey: null, source: "deepgram" }], interim: null };
+  }
+  if (!text) return { segments: [], interim: null };
+  state.pending = { text, startMs, endMs };
+  return { segments: [], interim: { text, startMs, endMs } };
+}
+
+/**
+ * The turn that was still in progress when the connection ended, as a segment. Without it a
+ * dropped connection would lose a whole turn that was already on the screen as interim text.
+ */
+export function flushFluxTurn(state: FluxState): SourceSegment[] {
+  const turn = state.pending;
+  state.pending = null;
+  return turn ? [{ ...turn, speakerKey: null, source: "deepgram" }] : [];
 }
 
 /**
@@ -139,6 +231,20 @@ export function parseDeepgramMessage(
       source: "deepgram",
     },
   ];
+}
+
+/**
+ * The partial result of speech still in progress, or null for anything else (a final result,
+ * silence, another message type). Only the text and its timing are kept: a partial result's
+ * speaker labels shift as more words arrive, so they are not worth showing.
+ */
+export function parseDeepgramInterim(message: unknown, baseMs: number): DeepgramInterim | null {
+  const result = message as DeepgramResults;
+  if (result?.type !== "Results" || result.is_final) return null;
+  const text = result.channel?.alternatives?.[0]?.transcript?.trim();
+  if (!text) return null;
+  const startMs = baseMs + Math.round((result.start ?? 0) * 1000);
+  return { text, startMs, endMs: startMs + Math.round((result.duration ?? 0) * 1000) };
 }
 
 function splitBySpeaker(
@@ -208,6 +314,8 @@ type Session = {
   /** Words that started before this are repeats of text already stored. */
   notBeforeMs?: number;
   keepAlive?: ReturnType<typeof setInterval>;
+  /** Set on a Flux connection, which reports turns rather than finished results. */
+  flux?: FluxState;
 };
 
 async function openSession(
@@ -224,6 +332,7 @@ async function openSession(
     baseMs: 0,
     lastMessageAt: Date.now(),
     yielded: false,
+    flux: isFluxModel(options.model) ? newFluxState() : undefined,
   };
 
   try {
@@ -244,13 +353,23 @@ async function openSession(
   socket.onmessage = (event) => {
     session.lastMessageAt = Date.now();
     try {
-      const segments = parseDeepgramMessage(
-        JSON.parse(String(event.data)),
-        session.baseMs,
-        session.notBeforeMs,
-      );
+      const message: unknown = JSON.parse(String(event.data));
+      let segments: SourceSegment[];
+      let interim: DeepgramInterim | null;
+      if (session.flux) {
+        ({ segments, interim } = parseFluxMessage(message, session.baseMs, session.flux, session.notBeforeMs));
+      } else {
+        segments = parseDeepgramMessage(message, session.baseMs, session.notBeforeMs);
+        interim = options.interim ? parseDeepgramInterim(message, session.baseMs) : null;
+      }
       unreadable = 0;
       for (const segment of segments) queue.push(segment);
+      if (options.interim && options.onInterim) {
+        // Words before notBeforeMs were already transcribed; a resent stretch would show them twice.
+        if (interim && (session.notBeforeMs === undefined || interim.endMs > session.notBeforeMs)) {
+          options.onInterim(interim);
+        }
+      }
     } catch (error) {
       unreadable++;
       const sample = String(event.data).slice(0, 120);
@@ -264,17 +383,21 @@ async function openSession(
     }
   };
   socket.onclose = (event) => {
+    if (session.flux) for (const segment of flushFluxTurn(session.flux)) queue.push(segment);
     queue.close(
       isCleanClose(event.code, session.closeRequested)
         ? undefined
         : new Error(`deepgram closed ${event.code} ${event.reason}`),
     );
   };
-  session.keepAlive = setInterval(() => {
-    if (socket.readyState === OPEN) {
-      socket.send(JSON.stringify({ type: "KeepAlive" }));
-    }
-  }, 8_000);
+  // Flux has no KeepAlive message; the microphone's audio keeps the connection busy anyway.
+  if (!session.flux) {
+    session.keepAlive = setInterval(() => {
+      if (socket.readyState === OPEN) {
+        socket.send(JSON.stringify({ type: "KeepAlive" }));
+      }
+    }, 8_000);
+  }
   return session;
 }
 

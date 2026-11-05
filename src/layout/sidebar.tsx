@@ -15,7 +15,7 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { Link, useLocation } from '@tanstack/react-router';
-import { IconChevronRight, IconHome, IconRobot, IconSettings, IconMicrophone, IconUsersGroup } from '@tabler/icons-react';
+import { IconChevronRight, IconHome, IconRobot, IconSettings, IconUsersGroup } from '@tabler/icons-react';
 import { useMeetings } from '@/lib/transcript-client';
 import { cn } from '@/lib/utils';
 import { SETTINGS_BACK, SETTINGS_NAV, type SettingsNavGroup } from '@/lib/settings-nav';
@@ -165,18 +165,6 @@ export function AppSidebar() {
                                 <Link to="/ai">
                                     <IconRobot className="size-2" />
                                     Chatbot
-                                </Link>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                        <SidebarMenuItem>
-                            <SidebarMenuButton
-                                asChild
-                                isActive={pathname === '/realtime'}
-                                className="rounded-lg text-[10px] font-semibold tracking-wide text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground"
-                            >
-                                <Link to="/realtime">
-                                    <IconMicrophone className="size-2" />
-                                    Realtime
                                 </Link>
                             </SidebarMenuButton>
                         </SidebarMenuItem>

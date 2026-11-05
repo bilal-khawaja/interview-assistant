@@ -1,0 +1,10 @@
+$ bun run scripts/server.ts
+2026-11-05T12:27:03.294Z WARN [Better Auth]: Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket. Ensure your runtime forwards a trusted client IP header, then set `advanced.ipAddress.ipAddressHeaders` or `advanced.ipAddress.trustedProxies` so the address can be resolved.
+EPIPE: broken pipe, write
+ syscall: "write",
+   errno: -4047,
+    code: "EPIPE"
+
+
+Bun v1.4.3-canary.1+bd599f5af (Windows x64)
+error: script "server" exited with code 1

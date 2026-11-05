@@ -7,6 +7,7 @@ import type {
   MeetingMember,
   StartMeetingInput,
   StreamStatus,
+  TranscriptInterimEvent,
   TranscriptResetEvent,
   TranscriptSegmentEvent,
   TranscriptStatusEvent,
@@ -18,6 +19,7 @@ import { TranscriptStreamClient, type StreamClientOptions } from './transcript-s
 
 export type TranscriptEvent =
   | { type: 'segment'; event: TranscriptSegmentEvent }
+  | { type: 'interim'; event: TranscriptInterimEvent }
   | { type: 'status'; event: TranscriptStatusEvent }
   | { type: 'reset'; event: TranscriptResetEvent }
   | { type: 'meeting'; event: MeetingChangedEvent };
@@ -225,6 +227,7 @@ export class MeetingService {
       baseUrl,
       meetingId,
       onSegment: (segment) => this.emit({ type: 'segment', event: { meetingId, segment } }),
+      onInterim: (interim) => this.emit({ type: 'interim', event: { meetingId, interim } }),
       onStatus: (status, detail) => this.emitStatus(meetingId, status, detail),
       onReset: () => this.emit({ type: 'reset', event: { meetingId } }),
       createSocket: this.api.openSocket,

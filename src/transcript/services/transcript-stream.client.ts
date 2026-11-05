@@ -1,4 +1,4 @@
-import type { StreamStatus, TranscriptSegment } from '../../types/transcript';
+import type { StreamStatus, TranscriptInterim, TranscriptSegment } from '../../types/transcript';
 import { backoffDelay, toWebSocketUrl } from '../backend-url';
 
 export type SocketFactory = (url: string) => WebSocket;
@@ -9,6 +9,8 @@ export interface StreamClientOptions {
   /** Resume point: only segments after this sequence number are delivered. */
   after?: number;
   onSegment: (segment: TranscriptSegment) => void;
+  /** Speech in progress. Not part of the resume sequence: a dropped connection simply misses some. */
+  onInterim?: (interim: TranscriptInterim) => void;
   onStatus: (status: StreamStatus, detail?: string) => void;
   /** The server's log is behind our cursor, so we restarted from zero. */
   onReset?: () => void;
@@ -26,6 +28,7 @@ const DEFAULT_SILENCE_FACTOR = 2.5;
 type ServerFrame =
   | { type: 'ready'; head: number; heartbeatMs: number }
   | ({ type: 'segment' } & TranscriptSegment)
+  | ({ type: 'interim' } & TranscriptInterim)
   | { type: 'heartbeat' }
   | { type: 'degraded'; reason: string }
   | { type: 'recovered' }
@@ -173,6 +176,12 @@ export class TranscriptStreamClient {
         this.lastActivityAt = Date.now();
         const { type: _type, ...segment } = frame;
         this.options.onSegment(segment);
+        break;
+      }
+      case 'interim': {
+        this.armWatchdog();
+        const { type: _type, ...interim } = frame;
+        this.options.onInterim?.(interim);
         break;
       }
       case 'degraded':

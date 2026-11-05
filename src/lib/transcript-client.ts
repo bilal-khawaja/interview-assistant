@@ -20,6 +20,7 @@ const api: TranscriptApi = {
   listen: (handlers) => {
     const stops = [
       transcriptHandlers.onTranscriptSegment.listen(handlers.onSegment),
+      transcriptHandlers.onTranscriptInterim.listen((e) => handlers.onInterim?.(e)),
       transcriptHandlers.onTranscriptStatus.listen(handlers.onStatus),
       transcriptHandlers.onTranscriptReset.listen(handlers.onReset),
       transcriptHandlers.onMeetingChanged.listen(handlers.onMeeting),

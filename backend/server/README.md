@@ -115,6 +115,8 @@ scripts/
 Set `DATABASE_URL` and `DEEPGRAM_API_KEY` in `.env`; all environment access goes
 through `src/env.ts`. Then `bun run db:migrate`.
 
+Live microphones use Deepgram Flux (`flux-general-en`): English only, one segment per spoken turn, no speaker labels (each microphone is one person). Set `DEEPGRAM_LIVE_MODEL=nova-3` to cut at pauses instead, or for other languages. YouTube meetings always use nova-3 for its speaker labels.
+
 ```bash
 bun run producer youtube                      # transcribes YOUTUBE_URL (default: Jensen Huang interview)
 bun run producer youtube <url> --max-seconds 120 --no-realtime

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import type { StreamStatus, TranscriptSegment } from '../../types/transcript';
+import type { StreamStatus, TranscriptInterim, TranscriptSegment } from '../../types/transcript';
 import { FakeBackend, until } from '../testing/fake-backend';
 import { TranscriptStreamClient } from './transcript-stream.client';
 
@@ -176,5 +176,19 @@ describe('TranscriptStreamClient', () => {
     for (const ws of backend.streams) ws.send('not json {{');
     backend.push(meeting.id, 'ok');
     await until(() => segments.length === 1);
+  });
+
+  test('interim frames reach onInterim without moving the resume cursor', async () => {
+    const meeting = backend.addMeeting();
+    backend.push(meeting.id, 'one');
+    const interims: TranscriptInterim[] = [];
+    const { segments } = follow(meeting.id, { onInterim: (i) => interims.push(i) });
+    await until(() => segments.length === 1);
+
+    backend.broadcast({ type: 'interim', speakerKey: 'spk_0', speaker: null, text: 'two so f', startMs: 2000, endMs: 2400 });
+    await until(() => interims.length === 1);
+
+    expect(interims[0]).toEqual({ speakerKey: 'spk_0', speaker: null, text: 'two so f', startMs: 2000, endMs: 2400 });
+    expect(client?.lastSeq).toBe(1);
   });
 });

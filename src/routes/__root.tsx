@@ -38,7 +38,7 @@ function RootLayout() {
     return (
         <QueryClientProvider client={queryClient}>
             <div
-                className="fixed top-0 left-0 right-0 h-8 z-50"
+                className="pointer-events-none fixed top-0 left-0 right-0 h-8 z-50"
                 style={{ WebkitAppRegion: 'drag' } as CSSProperties}
             />
             {blocked ? (

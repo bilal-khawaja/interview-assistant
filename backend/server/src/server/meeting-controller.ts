@@ -11,6 +11,7 @@ import type { Meeting } from "../db/schema";
 import { LIVE_RETRY, SegmentAppender, type AppenderDeps } from "../log/append";
 import type { DeepgramOptions } from "../producer/deepgram";
 import { LiveAudioSource } from "../producer/live-audio";
+import type { InterimHub } from "../producer/interim";
 import { MergedSource } from "../producer/merged-source";
 import { appendFromSource } from "../producer/run";
 import type { TranscriptSource } from "../producer/source";
@@ -79,6 +80,21 @@ export type MeetingControllerDeps = {
   /** `baseMs` is how far into the meeting the microphone starts, so late joiners line up. */
   createLiveSource?: (deepgram: DeepgramOptions, idleTimeoutMs: number, baseMs: number) => LiveAudioSource;
   /** Names microphone owners in the transcript. Without it their segments carry a key but no name. */
+  /**
+   * What transcribes live microphones. A "flux" model gives whole spoken turns with natural
+   * end-of-turn timing, which suits one person per microphone; the default (nova-3) cuts at
+   * pauses. YouTube meetings always use the default, as they need speaker labels.
+   */
+  liveModel?: string;
+  /**
+   * Play a YouTube meeting's audio through a live microphone instead of the video transcriber, so
+   * it takes the same path as a person speaking (the live model, partial text). For development.
+   */
+  youtubeAsMicrophone?: boolean;
+  /** Path of ffmpeg, which decodes the video's audio for youtubeAsMicrophone. */
+  ffmpegPath?: string;
+  /** Where partial transcripts of live microphones go. Without it only final text is shown. */
+  interim?: InterimHub;
   speakers?: { bind(meetingId: string, userId: string, role: "host" | "participant"): Promise<void> };
   maxLiveSpeakers?: number;
   appender?: Partial<AppenderDeps>;
@@ -157,7 +173,7 @@ export class MeetingController {
     if (open + 1 >= (this.deps.maxLiveSpeakers ?? DEFAULT_MAX_LIVE_SPEAKERS)) return { error: "full" };
     if (this.micMeeting(userId, meetingId)) return { error: "busy" };
 
-    const input = this.newLiveSource(active.deepgram, Date.now() - active.startedAt);
+    const input = this.newLiveSource(active.deepgram, Date.now() - active.startedAt, meetingId, userSpeakerKey(userId));
     if (!active.merged.add(input, userSpeakerKey(userId))) return { error: "not_live" };
     active.speakers.set(userId, input);
     this.bindSpeaker(meetingId, userId, "participant");
@@ -180,8 +196,19 @@ export class MeetingController {
     return null;
   }
 
-  private newLiveSource(deepgram: DeepgramOptions, baseMs: number): LiveAudioSource {
+  private newLiveSource(
+    base: DeepgramOptions,
+    baseMs: number,
+    meetingId: string,
+    speakerKey: string,
+  ): LiveAudioSource {
     const idle = this.deps.liveIdleTimeoutMs ?? DEFAULT_LIVE_IDLE_MS;
+    const hub = this.deps.interim;
+    // Partial text is only worth asking Deepgram for when someone is listening for it.
+    const model = this.deps.liveModel ? { model: this.deps.liveModel } : {};
+    const deepgram: DeepgramOptions = hub
+      ? { ...base, ...model, interim: true, onInterim: (interim) => hub.publish(meetingId, { ...interim, speakerKey }) }
+      : { ...base, ...model };
     return this.deps.createLiveSource
       ? this.deps.createLiveSource(deepgram, idle, baseMs)
       : new LiveAudioSource({
@@ -288,8 +315,10 @@ export class MeetingController {
       let live: LiveAudioSource | null = null;
       let merged: MergedSource | null = null;
       const speakers = new Map<string, LiveAudioSource>();
-      if (request.source === "live") {
-        live = this.newLiveSource(deepgram, 0);
+      const asMic = request.source === "youtube" && this.deps.youtubeAsMicrophone === true;
+      if (request.source === "live" || asMic) {
+        live = this.newLiveSource(deepgram, 0, meeting.id, userSpeakerKey(userId));
+        if (request.source === "youtube") this.playYoutubeInto(live, request, meeting.id);
         // Every live microphone is one person's, so its segments are theirs, whatever Deepgram
         // heard. Others join the merge as they connect.
         merged = new MergedSource({ source: live, speakerKey: userSpeakerKey(userId) }, (ended, error) => {
@@ -332,6 +361,35 @@ export class MeetingController {
       throw error;
     }
     return (await this.deps.meetings.findById(meeting.id)) ?? meeting;
+  }
+
+  /** Feeds the video's audio to a microphone input and ends it when the video or its time limit ends. */
+  private playYoutubeInto(
+    input: LiveAudioSource,
+    request: { url: string; maxSeconds?: number },
+    meetingId: string,
+  ): void {
+    const abort = new AbortController();
+    void (async () => {
+      try {
+        const { youtubeAsMicrophone } = await import("../producer/youtube-pcm");
+        for await (const chunk of youtubeAsMicrophone({
+          url: request.url,
+          maxSeconds: request.maxSeconds ?? 300,
+          signal: abort.signal,
+          ffmpeg: this.deps.ffmpegPath,
+        })) {
+          if (!input.push(chunk)) break;
+        }
+      } catch (error) {
+        this.log(`MEETING ${meetingId} could not play the video as a microphone`, error);
+      } finally {
+        abort.abort();
+        // Let the last words settle before the stream closes.
+        await Bun.sleep(2_000);
+        input.end();
+      }
+    })();
   }
 
   private async run(

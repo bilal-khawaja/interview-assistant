@@ -58,6 +58,19 @@ if (started) {
   app.quit();
 }
 
+// Testing two copies side by side (each with its own --user-data-dir): global shortcuts belong to
+// whichever copy grabbed them first, and the hidden window has no taskbar entry to reach the
+// second copy. With MULTI_INSTANCE=1 the shortcuts only act on the focused window (except Ctrl+\ while
+// the window is hidden, which is held globally so the window can be brought back).
+const MULTI_INSTANCE = process.env.MULTI_INSTANCE === '1';
+const localShortcuts: { key: string; shift: boolean; run: () => void }[] = [];
+const bindShortcut = (accelerator: string, run: () => void): boolean => {
+  if (!MULTI_INSTANCE) return globalShortcut.register(accelerator, run);
+  const parts = accelerator.split('+');
+  localShortcuts.push({ key: parts[parts.length - 1].toLowerCase(), shift: parts.includes('Shift'), run });
+  return true;
+};
+
 let mainWindow: BrowserWindow | null = null;
 let updateWindow: BrowserWindow | null = null;
 let upgradeWindow: BrowserWindow | null = null;
@@ -202,6 +215,16 @@ app.whenReady().then(async () => {
 
   createWindow();
 
+  if (MULTI_INSTANCE) {
+    mainWindow?.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
+      const hit = localShortcuts.find((s) => s.key === input.key.toLowerCase() && s.shift === input.shift);
+      if (!hit) return;
+      event.preventDefault();
+      hit.run();
+    });
+  }
+
   // <webview> guest pages run in their own webContents/process, so keydown
   // inside them never reaches the host renderer's window listener. Catch the
   // find-in-page shortcut here and forward it to the host window, tagged with
@@ -231,7 +254,7 @@ app.whenReady().then(async () => {
     });
   };
 
-  if (!globalShortcut.register('CommandOrControl+Shift+X', toggleClickThrough)) {
+  if (!bindShortcut('CommandOrControl+Shift+X', toggleClickThrough)) {
     console.error('Failed to register CommandOrControl+Shift+X shortcut.');
   }
 
@@ -243,35 +266,44 @@ app.whenReady().then(async () => {
     });
   };
 
-  if (!globalShortcut.register('CommandOrControl+I', () => nudgeOpacity(OPACITY_STEP))) {
+  if (!bindShortcut('CommandOrControl+I', () => nudgeOpacity(OPACITY_STEP))) {
     console.error('Failed to register CommandOrControl+I shortcut.');
   }
 
-  if (!globalShortcut.register('CommandOrControl+D', () => nudgeOpacity(-OPACITY_STEP))) {
+  if (!bindShortcut('CommandOrControl+D', () => nudgeOpacity(-OPACITY_STEP))) {
     console.error('Failed to register CommandOrControl+D shortcut.');
   }
 
   // Floating pill toolbar — not shown at launch, only summoned on demand.
-  if (!globalShortcut.register('CommandOrControl+T', togglePill)) {
+  if (!bindShortcut('CommandOrControl+T', togglePill)) {
     console.error('Failed to register CommandOrControl+T shortcut.');
   }
 
   // Stealth toggle: hide/show main window without closing the process.
+  const REVEAL_ACCELERATOR = 'CommandOrControl+\\';
   const toggleMainWindow = () => {
     if (!mainWindow) return;
     if (mainWindow.isVisible()) {
       mainWindow.hide();
+      // With MULTI_INSTANCE the shortcut is only seen by a focused window, and a hidden
+      // window never has focus, so it could not be brought back. Hold the shortcut globally
+      // for as long as the window is hidden.
+      if (MULTI_INSTANCE && !globalShortcut.isRegistered(REVEAL_ACCELERATOR)) {
+        globalShortcut.register(REVEAL_ACCELERATOR, toggleMainWindow);
+      }
     } else {
+      if (MULTI_INSTANCE) globalShortcut.unregister(REVEAL_ACCELERATOR);
       mainWindow.show();
+      mainWindow.focus();
     }
   };
 
-  if (!globalShortcut.register('CommandOrControl+\\', toggleMainWindow)) {
+  if (!bindShortcut(REVEAL_ACCELERATOR, toggleMainWindow)) {
     console.error('Failed to register CommandOrControl+\\ shortcut.');
   }
 
   // Frameless window has no native close button — this is the only way to quit.
-  if (!globalShortcut.register('CommandOrControl+Q', () => app.quit())) {
+  if (!bindShortcut('CommandOrControl+Q', () => app.quit())) {
     console.error('Failed to register CommandOrControl+Q shortcut.');
   }
 });
