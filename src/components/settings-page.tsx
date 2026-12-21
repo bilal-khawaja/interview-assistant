@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Children } from 'react';
@@ -84,12 +85,10 @@ export function SettingField({
     children: ReactNode;
 }) {
     return (
-        <div className="space-y-2">
-            <div className="space-y-0.5">
-                <Label htmlFor={htmlFor}>{label}</Label>
-                {description && <p className="text-xs text-muted-foreground">{description}</p>}
-            </div>
+        <Field>
+            <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
             {children}
-        </div>
+            {description && <FieldDescription>{description}</FieldDescription>}
+        </Field>
     );
 }

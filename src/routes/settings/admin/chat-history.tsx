@@ -3,10 +3,9 @@ import { useMemo, useState } from 'react';
 import { IconTrash } from '@tabler/icons-react';
 import { SettingsPage } from '@/components/settings-page';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useChatTabsStore } from '@/lib/chat-tabs-store';
 
 export const Route = createFileRoute('/settings/admin/chat-history')({
@@ -27,7 +26,7 @@ type Exchange = {
 };
 
 function formatSentAt(sentAt: number | null): string {
-    return sentAt ? new Date(sentAt).toLocaleString() : '—';
+    return sentAt ? new Date(sentAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '—';
 }
 
 /** Collapses whitespace so multi-line text previews on a single line. */
@@ -65,67 +64,74 @@ function ChatHistory() {
 
     return (
         <SettingsPage wide title="Chat History" description="Every prompt and response from your open chat tabs. Click a row to read it in full.">
-            <Card className="overflow-hidden">
-                <Table className="table-fixed">
-                    <TableHeader>
+            <Table className="table-fixed">
+                <TableCaption>A list of your recent prompts and responses.</TableCaption>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead className="w-28">User</TableHead>
+                        <TableHead>Prompt</TableHead>
+                        <TableHead>Response</TableHead>
+                        <TableHead className="w-36">Sent at</TableHead>
+                        <TableHead className="w-14" />
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {exchanges.length === 0 ? (
                         <TableRow>
-                            <TableHead className="w-36">User</TableHead>
-                            <TableHead className="w-[30%]">Prompt</TableHead>
-                            <TableHead className="w-[40%]">Response</TableHead>
-                            <TableHead className="w-44">Sent at</TableHead>
-                            <TableHead className="w-14" />
+                            <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
+                                No chats yet.
+                            </TableCell>
                         </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {exchanges.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
-                                    No chats yet.
+                    ) : (
+                        exchanges.map((row) => (
+                            <TableRow
+                                key={row.id}
+                                tabIndex={0}
+                                className="cursor-pointer"
+                                onClick={() => setOpenId(row.id)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setOpenId(row.id);
+                                    }
+                                }}
+                            >
+                                <TableCell className="truncate">{row.user}</TableCell>
+                                <TableCell className="truncate">{preview(row.prompt)}</TableCell>
+                                <TableCell className="truncate text-muted-foreground">
+                                    {preview(row.response) || '—'}
+                                </TableCell>
+                                <TableCell className="truncate text-muted-foreground">
+                                    {formatSentAt(row.sentAt)}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        className="size-8 text-muted-foreground hover:text-destructive"
+                                        aria-label="Delete exchange"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            deleteExchange(row.tabId, row.index);
+                                        }}
+                                        onKeyDown={(e) => e.stopPropagation()}
+                                    >
+                                        <IconTrash className="size-4" />
+                                    </Button>
                                 </TableCell>
                             </TableRow>
-                        ) : (
-                            exchanges.map((row) => (
-                                <TableRow
-                                    key={row.id}
-                                    tabIndex={0}
-                                    className="cursor-pointer"
-                                    onClick={() => setOpenId(row.id)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === 'Enter' || e.key === ' ') {
-                                            e.preventDefault();
-                                            setOpenId(row.id);
-                                        }
-                                    }}
-                                >
-                                    <TableCell className="truncate">{row.user}</TableCell>
-                                    <TableCell className="truncate">{preview(row.prompt)}</TableCell>
-                                    <TableCell className="truncate text-muted-foreground">
-                                        {preview(row.response) || '—'}
-                                    </TableCell>
-                                    <TableCell className="truncate text-muted-foreground">
-                                        {formatSentAt(row.sentAt)}
-                                    </TableCell>
-                                    <TableCell className="text-right">
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="size-8 text-muted-foreground hover:text-destructive"
-                                            aria-label="Delete exchange"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                deleteExchange(row.tabId, row.index);
-                                            }}
-                                            onKeyDown={(e) => e.stopPropagation()}
-                                        >
-                                            <IconTrash className="size-4" />
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </Card>
+                        ))
+                    )}
+                </TableBody>
+                <TableFooter className="bg-transparent">
+                    <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={3}>Total</TableCell>
+                        <TableCell colSpan={2} className="text-right">
+                            {exchanges.length} {exchanges.length === 1 ? 'exchange' : 'exchanges'}
+                        </TableCell>
+                    </TableRow>
+                </TableFooter>
+            </Table>
 
             <Dialog open={selected !== null} onOpenChange={(open) => !open && setOpenId(null)}>
                 <DialogContent className="sm:max-w-2xl">

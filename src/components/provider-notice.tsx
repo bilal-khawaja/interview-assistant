@@ -1,12 +1,14 @@
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
-export function NotWiredNotice() {
+const NOT_WIRED = 'Not saved yet. Values entered here stay on this page, and keys are still read from the environment.';
+
+export function NotWiredNotice({ plain }: { plain?: boolean }) {
+    if (plain) return <p className="text-sm text-muted-foreground">{NOT_WIRED}</p>;
+
     return (
         <Alert>
-            <AlertDescription>
-                Not saved yet. Values entered here stay on this page, and keys are still read from the environment.
-            </AlertDescription>
+            <AlertDescription>{NOT_WIRED}</AlertDescription>
         </Alert>
     );
 }
@@ -14,7 +16,7 @@ export function NotWiredNotice() {
 export function SaveBar() {
     return (
         <div className="flex justify-end">
-            <Button disabled>Save changes</Button>
+            <Button disabled>Save</Button>
         </div>
     );
 }

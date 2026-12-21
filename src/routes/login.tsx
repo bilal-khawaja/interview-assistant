@@ -158,7 +158,7 @@ function LoginPage() {
                             <Input
                                 aria-label="Backend address"
                                 value={address}
-                                placeholder="http://localhost:3000"
+                                placeholder="http://127.0.0.1:3000"
                                 onChange={(e) => setAddress(e.target.value)}
                             />
                             {addressMessage && <p className="text-destructive">{addressMessage}</p>}

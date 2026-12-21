@@ -1,4 +1,4 @@
-export const DEFAULT_BACKEND_URL = 'http://localhost:3000';
+export const DEFAULT_BACKEND_URL = 'http://127.0.0.1:3000';
 
 /** Trims whitespace and trailing slashes; throws on anything that is not http(s). */
 export function normalizeBackendUrl(input: string): string {

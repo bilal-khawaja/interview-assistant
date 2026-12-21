@@ -3,7 +3,6 @@ import { createFileRoute } from '@tanstack/react-router';
 import { tipcClient, tipcInvoker, rendererHandlers } from '@/lib/tipc-client';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
-import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { AppSidebar, AppSidebarInset } from '@/layout/sidebar';
@@ -12,7 +11,7 @@ import { useWebSearchSetting } from '@/lib/use-web-search-setting';
 import { useReasoningSetting } from '@/lib/use-reasoning-setting';
 import { MODELS } from '@/lib/models';
 import { useChatTabsStore } from '@/lib/chat-tabs-store';
-import { closeChatTab, startMeetingChat } from '@/lib/meeting-chat-actions';
+import { startMeetingChat } from '@/lib/meeting-chat-actions';
 import { meetingChatStore } from '@/lib/meeting-chat-client';
 import { useMeetings } from '@/lib/transcript-client';
 import { MeetingChatPane } from '@/components/meetings/meeting-chat-pane';
@@ -20,7 +19,6 @@ import { MarkdownRenderer } from '@/components/markdown-renderer';
 import { BrowserFindBar } from '@/components/browser-find-bar';
 import { ChatFindBar } from '@/components/chat-find-bar';
 import { PromptInputBox } from '@/components/ui/ai-prompt-box';
-import { cn } from '@/lib/utils';
 import {
     ChainOfThought,
     ChainOfThoughtContent,
@@ -28,7 +26,7 @@ import {
 
 } from '@/components/ai-elements/chain-of-thought';
 import { Shimmer } from '@/components/ai-elements/shimmer';
-import { Globe, BrainCog, Plus, X, MoreVertical, Columns2 } from 'lucide-react';
+import { Globe, BrainCog, Plus, MoreVertical } from 'lucide-react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -43,13 +41,7 @@ export const Route = createFileRoute('/ai')({
 
 const REASONING_EFFORTS: readonly ReasoningEffort[] = ['minimal', 'low', 'medium', 'high'];
 
-function TabBar() {
-    const tabs = useChatTabsStore((s) => s.tabs);
-    const activeTabId = useChatTabsStore((s) => s.activeTabId);
-    const pinnedTabId = useChatTabsStore((s) => s.pinnedTabId);
-    const setActiveTabId = useChatTabsStore((s) => s.setActiveTabId);
-    const setPinnedTabId = useChatTabsStore((s) => s.setPinnedTabId);
-    const createTab = useChatTabsStore((s) => s.createTab);
+function ChatHeader() {
     const createBrowserTab = useChatTabsStore((s) => s.createBrowserTab);
     const { meeting } = useMeetings();
     const [meetingChatError, setMeetingChatError] = useState<string | null>(null);
@@ -62,87 +54,6 @@ function TabBar() {
             style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
         >
             <SidebarTrigger className="-ml-1 size-9" />
-            <Separator orientation="vertical" className="mr-1 h-4" />
-            <div
-                className="no-scrollbar min-w-0 overflow-x-auto whitespace-nowrap"
-                onWheel={(e) => {
-                    if (e.deltaY === 0) return;
-                    e.currentTarget.scrollLeft += e.deltaY;
-                }}
-            >
-                <div className="inline-flex items-center gap-1 rounded-md bg-muted/40 p-1">
-                    {tabs.map((tab) => (
-                        <div
-                            key={tab.id}
-                            role="button"
-                            tabIndex={0}
-                            onClick={() => setActiveTabId(tab.id)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') setActiveTabId(tab.id);
-                            }}
-                            className={cn(
-                                'relative flex cursor-pointer items-center gap-2 rounded-md mb-1 px-4 py-3.5 pr-16 text-sm font-medium',
-                                tab.id === activeTabId
-                                    ? 'bg-background text-foreground shadow-sm'
-                                    : 'text-muted-foreground hover:text-foreground'
-                            )}
-                        >
-                            <span className="max-w-[160px] truncate">{tab.title}</span>
-                            {tab.type !== 'browser' && (
-                                <span
-                                    role="button"
-                                    tabIndex={-1}
-                                    aria-label={
-                                        pinnedTabId === tab.id ? `Unpin ${tab.title}` : `Open ${tab.title} in split view`
-                                    }
-                                    className={cn(
-                                        'absolute right-8 flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-black/10 hover:text-foreground',
-                                        pinnedTabId === tab.id && 'text-foreground bg-black/10'
-                                    )}
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (pinnedTabId === tab.id) {
-                                            setPinnedTabId(null);
-                                            return;
-                                        }
-                                        if (tab.id === activeTabId) {
-                                            // Splitting the active tab against itself is a no-op — open a
-                                            // fresh chat pinned alongside it instead, keeping this tab active.
-                                            const newTabId = createTab(MODELS[0].value);
-                                            setPinnedTabId(newTabId);
-                                            setActiveTabId(tab.id);
-                                            return;
-                                        }
-                                        setPinnedTabId(tab.id);
-                                    }}
-                                >
-                                    <Columns2 className="h-3.5 w-3.5" />
-                                </span>
-                            )}
-                            <span
-                                role="button"
-                                tabIndex={-1}
-                                aria-label={`Close ${tab.title}`}
-                                className="absolute right-1 flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-black/10 hover:text-foreground"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    closeChatTab(tab.id);
-                                }}
-                            >
-                                <X className="h-3.5 w-3.5" />
-                            </span>
-                        </div>
-                    ))}
-                </div>
-            </div>
-            <button
-                type="button"
-                aria-label="New chat"
-                onClick={() => createTab(MODELS[0].value)}
-                className="flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50"
-            >
-                <Plus className="h-4 w-4" />
-            </button>
             <div className="ml-auto">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -341,13 +252,9 @@ function ChatPane({ tabId }: { tabId: string }) {
     return (
         <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
             <ChatFindBar containerRef={messagesRef} />
-            <ScrollArea className={`mt-2 flex-1 ${isEmpty ? 'flex items-center justify-center' : ''}`}>
+            <ScrollArea className="mt-2 flex-1">
                 <div ref={messagesRef} className="p-4 sm:p-6">
-                    {isEmpty ? (
-                        <h1 className="pointer-events-none cursor-default select-none text-3xl font-semibold tracking-tight text-foreground text-center [text-shadow:_0_0_10px_rgba(0,0,0,0.15)]">
-                            Get started
-                        </h1>
-                    ) : (
+                    {!isEmpty && (
                         <div className="mx-auto w-full max-w-2xl space-y-6">
                             {tab.messages.map((message, index) => (
                                 <div key={index} className={message.role === 'user' ? 'text-right' : ''}>
@@ -396,6 +303,15 @@ function ChatPane({ tabId }: { tabId: string }) {
                     )}
                 </div>
             </ScrollArea>
+
+            {/* Over the whole pane, so the prompt box below does not push it off centre. */}
+            {isEmpty && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <h1 className="cursor-default select-none text-3xl font-semibold tracking-tight text-foreground text-center [text-shadow:_0_0_10px_rgba(0,0,0,0.15)]">
+                        Get started
+                    </h1>
+                </div>
+            )}
 
             <div className="shrink-0 flex justify-center w-full p-4 sm:p-6 pt-0">
                 <div className="w-full max-w-[90%] sm:max-w-md md:max-w-lg lg:max-w-2xl min-w-[260px] mx-auto">
@@ -460,10 +376,10 @@ function AiChat() {
             <AppSidebar />
             <AppSidebarInset className="min-w-0 overflow-hidden">
                 <div className="flex h-screen flex-col overflow-hidden bg-background">
-                    <TabBar />
+                    <ChatHeader />
                     {!activeTab ? (
                         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-                            <p className="text-sm">No open tabs</p>
+                            <p className="text-sm">No chats</p>
                             <button
                                 type="button"
                                 onClick={() => createTab(model)}

@@ -14,7 +14,7 @@ function SettingsLayout() {
             <AppSidebar />
             <AppSidebarInset className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
                 <SidebarTrigger className="m-2 shrink-0" />
-                <ScrollArea className="min-h-0 flex-1 bg-background">
+                <ScrollArea className="min-h-0 flex-1 bg-background" viewportClassName="[&>div]:!block">
                     <Outlet />
                 </ScrollArea>
             </AppSidebarInset>

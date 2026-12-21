@@ -15,12 +15,13 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { Link, useLocation } from '@tanstack/react-router';
-import { IconChevronRight, IconHome, IconRobot, IconSettings, IconUsersGroup } from '@tabler/icons-react';
+import { IconChevronRight, IconHome, IconSettings, IconUsersGroup } from '@tabler/icons-react';
 import { useMeetings } from '@/lib/transcript-client';
 import { cn } from '@/lib/utils';
 import { SETTINGS_BACK, SETTINGS_NAV, type SettingsNavGroup } from '@/lib/settings-nav';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { ComponentProps } from 'react';
+import { ChatNav } from '@/layout/chat-nav';
 
 const NAV_BUTTON_CLASS =
     'rounded-lg text-[10px] font-semibold tracking-wide text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground';
@@ -116,12 +117,12 @@ export function AppSidebar() {
 
     return (
         <Sidebar
-            className="[&_[data-sidebar=sidebar]]:m-0 [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:border-none [&_[data-sidebar=sidebar]]:bg-sidebar"
+            className="w-52 [&_[data-sidebar=sidebar]]:m-0 [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:border-none [&_[data-sidebar=sidebar]]:bg-sidebar"
         >
             <SidebarHeader className="px-4 py-6 text-xs font-medium tracking-wide text-sidebar-foreground/70 hover:text-sidebar-accent-foreground">
                 Interview-Assistant
             </SidebarHeader>
-            <SidebarContent className="p-2">
+            <SidebarContent className="no-scrollbar p-2">
                 {inSettings ? (
                     <SettingsNav pathname={pathname} />
                 ) : (
@@ -156,18 +157,7 @@ export function AppSidebar() {
                                 </Link>
                             </SidebarMenuButton>
                         </SidebarMenuItem>
-                        <SidebarMenuItem>
-                            <SidebarMenuButton
-                                asChild
-                                isActive={pathname === '/ai'}
-                                className="rounded-lg text-[10px] font-semibold tracking-wide text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground"
-                            >
-                                <Link to="/ai">
-                                    <IconRobot className="size-2" />
-                                    Chatbot
-                                </Link>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
+                        <ChatNav />
                         <SidebarMenuItem>
                             <SidebarMenuButton
                                 asChild
@@ -193,7 +183,7 @@ export function AppSidebarInset({ className, ...props }: ComponentProps<typeof S
 
     return (
         <SidebarInset
-            className={cn('w-full transition-[margin] duration-200 ease-linear', gapped && 'md:ml-36', className)}
+            className={cn('w-full transition-[margin] duration-200 ease-linear', gapped && 'md:ml-52', className)}
             {...props}
         />
     );

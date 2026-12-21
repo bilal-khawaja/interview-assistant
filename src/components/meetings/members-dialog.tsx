@@ -10,8 +10,11 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { FIELD_SM, SettingsDropdown } from '@/components/settings-dropdown';
+import { Badge } from '@/components/ui/badge';
+import { YELLOW } from '@/components/meetings/meeting-people';
+import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
 import { copyToClipboard } from '@/lib/clipboard-client';
 import { meetingAccess } from '@/lib/meeting-access-client';
@@ -22,6 +25,8 @@ const EXPIRIES = [
     { value: '1440', label: '24 hours' },
     { value: '10080', label: '7 days' },
 ] as const;
+
+const BUTTON_SM = 'h-8 px-3 text-xs md:h-8';
 
 function when(iso: string): string {
     const date = new Date(iso);
@@ -144,73 +149,79 @@ export function MembersDialog({
                 )}
 
                 {canManage && meeting.status !== 'ended' && (
-                    <div className="space-y-3 rounded-lg border p-3">
-                        <div className="flex flex-wrap items-end gap-3">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="invite-expiry">Link works for</Label>
-                                <Select value={expiry} onValueChange={setExpiry}>
-                                    <SelectTrigger id="invite-expiry" className="w-36">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {EXPIRIES.map((e) => (
-                                            <SelectItem key={e.value} value={e.value}>
-                                                {e.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="invite-uses">Most people</Label>
-                                <Input
-                                    id="invite-uses"
-                                    inputMode="numeric"
-                                    className="w-28"
-                                    placeholder="No limit"
-                                    value={maxUses}
-                                    onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ''))}
+                    <section className="space-y-2">
+                        <h3 className="text-sm font-semibold text-foreground">Generate link</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="w-36">
+                                <SettingsDropdown
+                                    id="invite-expiry"
+                                    ariaLabel="Link works for"
+                                    className={FIELD_SM}
+                                    value={expiry}
+                                    options={EXPIRIES}
+                                    onChange={setExpiry}
                                 />
                             </div>
-                            <Button disabled={creating} onClick={() => void create()}>
-                                {creating && <Spinner className="mr-2 size-4" />}
-                                Generate link
+                            <Input
+                                id="invite-uses"
+                                aria-label="Most people"
+                                inputMode="numeric"
+                                className={cn(FIELD_SM, 'w-36')}
+                                placeholder="Most people: no limit"
+                                value={maxUses}
+                                onChange={(e) => setMaxUses(e.target.value.replace(/\D/g, ''))}
+                            />
+                            <Button className={BUTTON_SM} disabled={creating} onClick={() => void create()}>
+                                {creating && <Spinner className="mr-2 size-3.5" />}
+                                Generate
                             </Button>
                         </div>
 
                         {created && (
-                            <div className="space-y-1.5">
-                                <Label htmlFor="invite-link">New link</Label>
+                            <Field className="gap-1.5">
+                                <FieldLabel htmlFor="invite-link">New link</FieldLabel>
                                 <div className="flex gap-2">
-                                    <Input id="invite-link" readOnly value={created.url} onFocus={(e) => e.target.select()} />
-                                    <Button variant="outline" size="icon" aria-label="Copy link" onClick={() => void copy()}>
-                                        {copied ? <IconCheck className="size-4" /> : <IconCopy className="size-4" />}
+                                    <Input
+                                        id="invite-link"
+                                        className={FIELD_SM}
+                                        readOnly
+                                        value={created.url}
+                                        onFocus={(e) => e.target.select()}
+                                    />
+                                    <Button
+                                        variant="secondary"
+                                        size="icon"
+                                        className="size-8 shrink-0 md:size-8"
+                                        aria-label="Copy link"
+                                        onClick={() => void copy()}
+                                    >
+                                        {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
                                     </Button>
                                 </div>
-                                <p className="text-xs text-muted-foreground">
+                                <FieldDescription className="text-xs">
                                     This is the only time the link is shown. Expires {when(created.expiresAt)}.
-                                </p>
-                            </div>
+                                </FieldDescription>
+                            </Field>
                         )}
-                    </div>
+                    </section>
                 )}
 
                 {canManage && (
                 <section className="space-y-1.5">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Active links</h3>
+                    <h3 className="text-sm font-semibold text-foreground">Active links</h3>
                     {invites.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{loading ? 'Loading…' : 'No active links.'}</p>
                     ) : (
                         <ul className="space-y-1">
                             {invites.map((invite) => (
-                                <li key={invite.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50">
+                                <li key={invite.id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
                                     <span className="min-w-0 flex-1">
                                         Made {when(invite.createdAt)}
                                         <span className="block text-xs text-muted-foreground">
                                             Expires {when(invite.expiresAt)} · {uses(invite)}
                                         </span>
                                     </span>
-                                    <Button variant="ghost" size="sm" onClick={() => void revoke(invite)}>
+                                    <Button variant="ghost" size="sm" className="h-7 text-xs md:h-7" onClick={() => void revoke(invite)}>
                                         Revoke
                                     </Button>
                                 </li>
@@ -221,23 +232,17 @@ export function MembersDialog({
                 )}
 
                 <section className="space-y-1.5">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {canManage ? 'People in this meeting' : 'Members'}
-                    </h3>
+                    <h3 className="text-sm font-semibold text-foreground">Members</h3>
                     {members.length === 0 ? (
                         <p className="text-sm text-muted-foreground">{loading ? 'Loading…' : 'Nobody is here yet.'}</p>
                     ) : (
                         <ul className="space-y-1">
                             {members.map((member) => (
-                                <li key={member.userId} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent/50">
+                                <li key={member.userId} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
                                     <span className="min-w-0 flex-1">
                                         <span className="block truncate font-medium">
                                             {member.name}
-                                            {member.role === 'owner' && (
-                                                <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                                                    Host
-                                                </span>
-                                            )}
+                                            {member.role === 'owner' && <Badge className={cn('ml-2 font-medium', YELLOW)}>Host</Badge>}
                                         </span>
                                         {member.email && (
                                             <span className="block truncate text-xs text-muted-foreground">{member.email}</span>

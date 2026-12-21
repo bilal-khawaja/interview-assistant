@@ -1,9 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { SettingField, SettingsPage, SettingsSection } from '@/components/settings-page';
+import { SettingField, SettingsPage } from '@/components/settings-page';
 import { FALLBACK_SYSTEM_PROMPT, useDefaultSystemPrompt } from '@/lib/use-default-system-prompt';
 
 export const Route = createFileRoute('/settings/admin/default-system-prompt')({
@@ -20,12 +19,8 @@ function DefaultSystemPrompt() {
             title="Default System Prompt"
             description="The global prompt for every conversation. Separate from the System Prompt under Customization."
         >
-            <Alert>
-                <AlertDescription>
-                    Saved on this device, but not yet applied to chats.
-                </AlertDescription>
-            </Alert>
-            <SettingsSection>
+            <p className="text-sm text-muted-foreground">Saved on this device, but not yet applied to chats.</p>
+            <div className="space-y-4">
                 <SettingField label="Prompt" htmlFor="default-system-prompt">
                     <Textarea
                         id="default-system-prompt"
@@ -36,19 +31,19 @@ function DefaultSystemPrompt() {
                 </SettingField>
                 <div className="flex justify-end gap-2">
                     <Button
-                        variant="outline"
+                        variant="secondary"
                         onClick={() => {
                             reset();
                             setDraft(FALLBACK_SYSTEM_PROMPT);
                         }}
                     >
-                        Reset to default
+                        Reset
                     </Button>
                     <Button disabled={!dirty} onClick={() => save(draft)}>
-                        Save changes
+                        Save
                     </Button>
                 </div>
-            </SettingsSection>
+            </div>
         </SettingsPage>
     );
 }

@@ -1,7 +1,6 @@
-import { IconMessageCircle, IconRefresh } from '@tabler/icons-react';
+import { IconRefresh } from '@tabler/icons-react';
 import { useNavigate } from '@tanstack/react-router';
-import { useState, type CSSProperties } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -22,11 +21,25 @@ type Loaded = { status: 'loading' } | { status: 'error'; message: string } | { s
  * Lists the chats the meeting already has on the backend (including ones made on another
  * device) and opens the chosen one as a tab in /ai.
  */
-export function OpenChatMenu({ meeting }: { meeting: Meeting }) {
+export function OpenChatMenu({
+    meeting,
+    open,
+    onOpenChange,
+}: {
+    /** The meeting whose chats are listed; null while none is picked. */
+    meeting: Meeting | null;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+}) {
     const navigate = useNavigate();
     const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
 
-    const load = async () => {
+    useEffect(() => {
+        if (open && meeting) void load(meeting);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, meeting?.id]);
+
+    const load = async (meeting: Meeting) => {
         setLoaded({ status: 'loading' });
         const result = await meetingChatStore.listChats(meeting.id);
         if (result.error !== undefined) {
@@ -37,14 +50,10 @@ export function OpenChatMenu({ meeting }: { meeting: Meeting }) {
     };
 
     return (
-        <DropdownMenu onOpenChange={(open) => open && void load()}>
-            <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
-                    <IconMessageCircle className="mr-1 size-4" />
-                    Open chat
-                </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-72" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}>
+        <DropdownMenu open={open} onOpenChange={onOpenChange}>
+            {/* Invisible: it only marks where the menu hangs, under the "Open Chat" tab it sits in. */}
+            <DropdownMenuTrigger aria-hidden tabIndex={-1} className="pointer-events-none absolute inset-0 opacity-0" />
+            <DropdownMenuContent align="start" className="w-72" style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}>
                 <DropdownMenuLabel className="flex items-center justify-between text-xs">
                     Chats on this meeting
                     <button
@@ -53,26 +62,29 @@ export function OpenChatMenu({ meeting }: { meeting: Meeting }) {
                         className="text-muted-foreground hover:text-foreground"
                         onClick={(event) => {
                             event.preventDefault();
-                            void load();
+                            if (meeting) void load(meeting);
                         }}
                     >
                         <IconRefresh className="size-3.5" />
                     </button>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {loaded.status === 'loading' && (
+                {!meeting && (
+                    <div className="px-2 py-2 text-sm text-muted-foreground">Pick one of your meetings in History first.</div>
+                )}
+                {meeting && loaded.status === 'loading' && (
                     <div className="flex items-center gap-2 px-2 py-2 text-sm text-muted-foreground">
                         <Spinner className="size-4" />
                         Loading…
                     </div>
                 )}
-                {loaded.status === 'error' && (
+                {meeting && loaded.status === 'error' && (
                     <div className="px-2 py-2 text-sm text-destructive">Could not load chats: {loaded.message}</div>
                 )}
-                {loaded.status === 'ready' && loaded.chats.length === 0 && (
+                {meeting && loaded.status === 'ready' && loaded.chats.length === 0 && (
                     <div className="px-2 py-2 text-sm text-muted-foreground">No chats on this meeting yet.</div>
                 )}
-                {loaded.status === 'ready' &&
+                {meeting && loaded.status === 'ready' &&
                     loaded.chats.map(({ chat, label, open }) => (
                         <DropdownMenuItem
                             key={chat.id}

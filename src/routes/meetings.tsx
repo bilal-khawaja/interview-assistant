@@ -4,15 +4,7 @@ import {
     IconBrandYoutube,
     IconChevronLeft,
     IconChevronRight,
-    IconDoorExit,
-    IconHistory,
-    IconLink,
-    IconMessageChatbot,
     IconMicrophone,
-    IconPlayerStopFilled,
-    IconPlus,
-    IconUsers,
-    IconX,
 } from '@tabler/icons-react';
 import { JoinMeetingDialog } from '@/components/meetings/join-meeting-dialog';
 import { MeetingList } from '@/components/meetings/meeting-list';
@@ -22,7 +14,8 @@ import { StartMeetingDialog } from '@/components/meetings/start-meeting-dialog';
 import { StatusChip } from '@/components/meetings/status-chip';
 import { TranscriptView } from '@/components/meetings/transcript-view';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { cn } from '@/lib/utils';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useChatTabsStore } from '@/lib/chat-tabs-store';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -46,7 +39,7 @@ export const Route = createFileRoute('/meetings')({
 
 function MicMeter({ level }: { level: number }) {
     return (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="mic-meter">
+        <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground" data-testid="mic-meter">
             <IconMicrophone className="size-4" />
             <span className="h-1.5 w-28 overflow-hidden rounded-full bg-muted">
                 <span
@@ -111,17 +104,22 @@ function MeetingsPage() {
     const [chatError, setChatError] = useState<string | null>(null);
     const navigate = useNavigate();
     const { meeting, runningHere, speakingHere } = state;
-    // Like the app sidebar: a meeting going live hides the recent-meetings list, and it stays hidden
-    // after the meeting ends until its button is clicked.
-    const [recentOpen, setRecentOpen] = useState(true);
-    const [recentArmed, setRecentArmed] = useState(runningHere);
+    // Which page the tab bar is on. A meeting going live or being joined brings the Meeting page forward.
+    const [view, setView] = useState<'meeting' | 'history'>('meeting');
+    const [openChatMenu, setOpenChatMenu] = useState(false);
+    const chatTabs = useChatTabsStore((s) => s.tabs);
     useEffect(() => {
-        if (!runningHere) return;
-        setRecentArmed(true);
-        setRecentOpen(false);
-    }, [runningHere]);
+        if (runningHere || speakingHere) setView('meeting');
+    }, [runningHere, speakingHere]);
     const isOwner = meeting?.role === 'owner';
     const isParticipant = meeting?.role === 'participant';
+    const live = meeting?.status === 'live';
+    // New Chat and Add Member appear once a meeting is going; Open Chat once it has a chat, and on History
+    // when no meeting is running, to reach the chats of a past one.
+    const canChat = isOwner && live;
+    const canInvite = !!meeting && (isParticipant || (isOwner && meeting.status !== 'ended'));
+    const hasChat = !!meeting && chatTabs.some((t) => t.type === 'meeting' && t.meetingId === meeting.id);
+    const showOpenChat = (isOwner && hasChat) || (view === 'history' && !runningHere);
 
     const startChat = async () => {
         if (!meeting || chatStarting) return;
@@ -137,6 +135,61 @@ function MeetingsPage() {
         state.status === 'degraded' || state.status === 'reconnecting' ? (state.detail ?? 'Connection problem') : null;
     const SourceIcon = meeting?.source === 'youtube' ? IconBrandYoutube : IconMicrophone;
 
+    const tabBar = (
+            <Tabs
+                value={view}
+                onValueChange={(value) => {
+                    if (value === 'history' || value === 'meeting') setView(value as 'meeting' | 'history');
+                }}
+            >
+                <TabsList className="group-data-horizontal/tabs:h-7 p-0.5">
+                    <TabsTrigger value="history" className="px-2.5 text-xs">
+                        History
+                    </TabsTrigger>
+                    {canChat && (
+                        <TabsTrigger
+                            value="new-chat"
+                            className="px-2.5 text-xs"
+                            disabled={chatStarting}
+                            onClick={() => void startChat()}
+                        >
+                            {chatStarting && <Spinner className="size-3.5" />}
+                            New Chat
+                        </TabsTrigger>
+                    )}
+                    <TabsTrigger
+                        value="meeting"
+                        className="px-2.5 text-xs"
+                        onClick={() => {
+                            // Back to the page with Join and Start, unless a meeting is running.
+                            if (!runningHere && !speakingHere) void transcriptStore.closeMeeting();
+                            setView('meeting');
+                        }}
+                    >
+                        Meeting
+                    </TabsTrigger>
+                    {canInvite && (
+                        <TabsTrigger value="add-member" className="px-2.5 text-xs" onClick={() => setMembersOpen(true)}>
+                            Add Member
+                        </TabsTrigger>
+                    )}
+                    {showOpenChat && (
+                        // The menu hangs from an invisible trigger inside this wrapper.
+                        <span className="relative inline-flex h-full flex-1">
+                            <TabsTrigger value="open-chat" className="px-2.5 text-xs" onClick={() => setOpenChatMenu(true)}>
+                                Open Chat
+                            </TabsTrigger>
+                            <OpenChatMenu
+                                meeting={isOwner ? meeting : null}
+                                open={openChatMenu}
+                                onOpenChange={setOpenChatMenu}
+                            />
+                        </span>
+                    )}
+                </TabsList>
+            </Tabs>
+    );
+
     return (
         <SidebarProvider style={{ '--sidebar-width': '18rem' } as CSSProperties}>
             <AppSidebar />
@@ -148,27 +201,7 @@ function MeetingsPage() {
                     style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
                 >
                     <SidebarToggle live={runningHere} />
-                    {recentArmed && (
-                        <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7"
-                            aria-label={recentOpen ? 'Hide recent meetings' : 'Show recent meetings'}
-                            title={recentOpen ? 'Hide recent meetings' : 'Show recent meetings'}
-                            onClick={() => setRecentOpen((open) => !open)}
-                        >
-                            <IconHistory className="size-4" />
-                        </Button>
-                    )}
-                    <h1 className="text-base font-semibold">Meetings</h1>
                     <div className="ml-auto flex items-center gap-2">
-                        {meeting && isOwner && <OpenChatMenu key={meeting.id} meeting={meeting} />}
-                        {meeting && (isParticipant || (isOwner && meeting.status !== 'ended')) && (
-                            <Button variant="outline" size="sm" onClick={() => setMembersOpen(true)}>
-                                <IconUsers className="mr-1 size-4" />
-                                {isOwner ? 'Invite people' : 'People'}
-                            </Button>
-                        )}
                         {isParticipant && (
                             <Button
                                 variant="outline"
@@ -176,17 +209,11 @@ function MeetingsPage() {
                                 disabled={state.ending}
                                 onClick={() => setLeaveOpen(true)}
                             >
-                                {state.ending ? <Spinner className="mr-2 size-4" /> : <IconDoorExit className="mr-1 size-4" />}
+                                {state.ending && <Spinner className="mr-2 size-4" />}
                                 Leave
                             </Button>
                         )}
-                        {isOwner && meeting.status === 'live' && (
-                            <Button variant="outline" size="sm" disabled={chatStarting} onClick={() => void startChat()}>
-                                {chatStarting ? <Spinner className="mr-2 size-4" /> : <IconMessageChatbot className="mr-1 size-4" />}
-                                Start chat
-                            </Button>
-                        )}
-                        {runningHere ? (
+                        {runningHere && (
                             <Button
                                 variant="destructive"
                                 size="sm"
@@ -194,27 +221,9 @@ function MeetingsPage() {
                                 disabled={state.ending}
                                 onClick={() => setEndOpen(true)}
                             >
-                                {state.ending ? <Spinner className="mr-2 size-4" /> : <IconPlayerStopFilled className="mr-1 size-4" />}
+                                {state.ending && <Spinner className="mr-2 size-4" />}
                                 {state.ending ? 'Ending…' : 'End meeting'}
                             </Button>
-                        ) : (
-                            !speakingHere && (
-                                <>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={state.starting || state.joining}
-                                        onClick={() => setJoinOpen(true)}
-                                    >
-                                        <IconLink className="mr-1 size-4" />
-                                        Join meeting
-                                    </Button>
-                                    <Button size="sm" disabled={state.starting || state.joining} onClick={() => setStartOpen(true)}>
-                                        <IconPlus className="mr-1 size-4" />
-                                        Start meeting
-                                    </Button>
-                                </>
-                            )
                         )}
                     </div>
                 </div>
@@ -252,42 +261,37 @@ function MeetingsPage() {
                     </Alert>
                 )}
 
-                <div className={cn('grid min-h-0 flex-1', recentOpen ? 'grid-cols-[17rem_1fr]' : 'grid-cols-[1fr]')}>
-                    {recentOpen && (
-                        <aside className="flex min-h-0 flex-col border-r py-3">
-                            <MeetingList state={state} />
-                        </aside>
+                <div className="flex min-h-0 flex-1 flex-col">
+                    {/* The tabs stay in this one place on every page. */}
+                    <div className="flex shrink-0 justify-center pt-4 pb-10">{tabBar}</div>
+                    {/* Only this part fades when the page changes, so the tab highlight can slide on its own. */}
+                    <div
+                        key={`${view}-${meeting ? 'open' : 'none'}`}
+                        className="flex min-h-0 flex-1 animate-in flex-col fade-in-0 slide-in-from-bottom-1 duration-300"
+                    >
+                    {view === 'history' && (
+                        <div className="flex min-h-0 flex-1 flex-col py-3">
+                            <MeetingList state={state} onOpen={() => setView('meeting')} />
+                        </div>
                     )}
 
+                    {view === 'meeting' && (
                     <section className="flex min-h-0 min-w-0 flex-col">
                         {meeting ? (
                             <>
-                                <div className="flex shrink-0 flex-wrap items-center gap-3 border-b px-4 py-3">
-                                    <div className="min-w-0">
-                                        <h2 className="truncate text-sm font-semibold">{meeting.title || 'Untitled meeting'}</h2>
-                                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                            {meeting.source && <SourceIcon className="size-3.5" />}
-                                            {new Date(meeting.startedAt ?? meeting.createdAt).toLocaleString()}
-                                        </div>
-                                    </div>
+                                <div className="flex shrink-0 items-center gap-3 border-b px-4 py-3">
+                                    {meeting.source && <SourceIcon className="size-4 shrink-0 text-muted-foreground" />}
+                                    <h2 className="min-w-0 truncate text-sm font-semibold" title={meeting.title || undefined}>{meeting.title || 'Untitled meeting'}</h2>
                                     <StatusChip meeting={meeting} status={state.status} />
                                     {isParticipant && (
-                                        <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                        <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                                             Participant
                                         </span>
                                     )}
                                     {state.micActive && <MicMeter level={state.micLevel} />}
-                                    {!runningHere && !speakingHere && (
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="ml-auto size-7"
-                                            aria-label="Close transcript"
-                                            onClick={() => void transcriptStore.closeMeeting()}
-                                        >
-                                            <IconX className="size-4" />
-                                        </Button>
-                                    )}
+                                    <span className="ml-auto shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                                        {new Date(meeting.startedAt ?? meeting.createdAt).toLocaleString()}
+                                    </span>
                                 </div>
 
                                 <MeetingPeople key={meeting.id} meeting={meeting} />
@@ -327,12 +331,13 @@ function MeetingsPage() {
                                 />
                             </>
                         ) : (
-                            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+                            <div className="flex flex-1 -translate-y-4 flex-col items-center justify-center gap-3 p-6 text-center">
+                                {/* Lifted by half the header's height: the centre of the window, not of the area under the header. */}
                                 <IconMicrophone className="size-10 text-muted-foreground" />
                                 <h2 className="text-lg font-semibold">No meeting open</h2>
                                 <p className="max-w-sm text-sm text-muted-foreground">
-                                    Start a meeting to see its live transcript, or pick a recent one from the list. Once a
-                                    meeting is open, use Invite people to get a link for others to join.
+                                    Start a meeting to see its live transcript, or pick a past one from History. Once a
+                                    meeting is open, use Add Member to get a link for others to join.
                                 </p>
                                 {state.error && (
                                     <Alert variant="destructive" className="max-w-sm">
@@ -341,17 +346,17 @@ function MeetingsPage() {
                                 )}
                                 <div className="flex gap-2">
                                     <Button variant="outline" disabled={state.joining} onClick={() => setJoinOpen(true)}>
-                                        <IconLink className="mr-1 size-4" />
                                         Join meeting
                                     </Button>
                                     <Button disabled={state.starting || state.joining} onClick={() => setStartOpen(true)}>
-                                        <IconPlus className="mr-1 size-4" />
                                         Start meeting
                                     </Button>
                                 </div>
                             </div>
                         )}
                     </section>
+                    )}
+                    </div>
                 </div>
 
                 <StartMeetingDialog open={startOpen} onOpenChange={setStartOpen} state={state} />

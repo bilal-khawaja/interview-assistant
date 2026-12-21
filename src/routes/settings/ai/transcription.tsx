@@ -1,13 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { NotWiredNotice, SaveBar } from '@/components/provider-notice';
+import { FIELD, SettingsDropdown } from '@/components/settings-dropdown';
 import { SecretInput } from '@/components/secret-input';
-import { SettingField, SettingsPage, SettingsSection } from '@/components/settings-page';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SettingField, SettingsPage } from '@/components/settings-page';
 
 export const Route = createFileRoute('/settings/ai/transcription')({
     component: TranscriptionSettings,
 });
+
+const PROVIDERS = [
+    { value: 'openai', label: 'OpenAI Whisper' },
+    { value: 'local', label: 'Built-in (local Whisper)' },
+];
+
+const MODELS = [{ value: 'whisper-1', label: 'whisper-1' }];
 
 function TranscriptionSettings() {
     const [provider, setProvider] = useState('openai');
@@ -15,23 +22,16 @@ function TranscriptionSettings() {
 
     return (
         <SettingsPage title="Transcription Model" description="Speech-to-text used for audio and realtime input.">
-            <NotWiredNotice />
-            <SettingsSection title="Transcription Provider" description="Pick the service that turns audio into text.">
+            <NotWiredNotice plain />
+            <div className="space-y-4">
                 <SettingField label="Provider" htmlFor="stt-provider">
-                    <Select value={provider} onValueChange={setProvider}>
-                        <SelectTrigger id="stt-provider">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="openai">OpenAI Whisper</SelectItem>
-                            <SelectItem value="local">Built-in (local Whisper)</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <SettingsDropdown id="stt-provider" value={provider} options={PROVIDERS} onChange={setProvider} />
                 </SettingField>
                 {provider === 'openai' && (
                     <SettingField label="OpenAI API Key" htmlFor="stt-key">
                         <SecretInput
                             id="stt-key"
+                            className={FIELD}
                             placeholder="sk-..."
                             value={apiKey}
                             onChange={(e) => setApiKey(e.target.value)}
@@ -39,16 +39,9 @@ function TranscriptionSettings() {
                     </SettingField>
                 )}
                 <SettingField label="Model" htmlFor="stt-model">
-                    <Select value="whisper-1" disabled>
-                        <SelectTrigger id="stt-model">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="whisper-1">whisper-1</SelectItem>
-                        </SelectContent>
-                    </Select>
+                    <SettingsDropdown id="stt-model" value="whisper-1" options={MODELS} onChange={() => {}} disabled />
                 </SettingField>
-            </SettingsSection>
+            </div>
             <SaveBar />
         </SettingsPage>
     );

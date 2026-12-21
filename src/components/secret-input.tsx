@@ -1,23 +1,22 @@
 import { useState, type ComponentProps } from 'react';
 import { IconEye, IconEyeOff } from '@tabler/icons-react';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { cn } from '@/lib/utils';
 
-export function SecretInput(props: Omit<ComponentProps<typeof Input>, 'type'>) {
+export function SecretInput({ className, ...props }: Omit<ComponentProps<typeof Input>, 'type'>) {
     const [visible, setVisible] = useState(false);
 
     return (
-        <div className="flex gap-2">
-            <Input type={visible ? 'text' : 'password'} autoComplete="off" {...props} />
-            <Button
+        <div className="relative">
+            <Input type={visible ? 'text' : 'password'} autoComplete="off" className={cn('pr-10', className)} {...props} />
+            <button
                 type="button"
-                variant="outline"
-                size="icon"
+                className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-3xl text-muted-foreground hover:text-foreground focus-visible:outline-2"
                 aria-label={visible ? 'Hide value' : 'Show value'}
                 onClick={() => setVisible((v) => !v)}
             >
                 {visible ? <IconEyeOff className="size-4" /> : <IconEye className="size-4" />}
-            </Button>
+            </button>
         </div>
     );
 }

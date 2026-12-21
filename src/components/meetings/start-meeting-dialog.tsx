@@ -11,8 +11,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { FIELD, SettingsDropdown } from '@/components/settings-dropdown';
 import { Spinner } from '@/components/ui/spinner';
 import { transcriptStore } from '@/lib/transcript-client';
 import { useMicrophones } from '@/lib/use-microphones';
@@ -123,58 +123,56 @@ export function StartMeetingDialog({
                 </div>
 
                 <div className="space-y-3">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="meeting-title">Title (optional)</Label>
+                    <Field>
+                        <FieldLabel htmlFor="meeting-title">Title (optional)</FieldLabel>
                         <Input
                             id="meeting-title"
+                            className={FIELD}
                             value={title}
                             maxLength={200}
                             placeholder={source === 'live' ? 'Live meeting' : 'Defaults to the video link'}
                             onChange={(e) => setTitle(e.target.value)}
                         />
-                    </div>
+                    </Field>
 
                     {source === 'live' ? (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="meeting-mic">Microphone</Label>
-                            <Select value={deviceId} onValueChange={setDeviceId} disabled={devices.length === 0}>
-                                <SelectTrigger id="meeting-mic">
-                                    <SelectValue placeholder={devicesError ?? 'No microphone found'} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {devices.map((d) => (
-                                        <SelectItem key={d.deviceId} value={d.deviceId}>
-                                            {d.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
+                        <Field>
+                            <FieldLabel htmlFor="meeting-mic">Microphone</FieldLabel>
+                            <SettingsDropdown
+                                id="meeting-mic"
+                                value={deviceId}
+                                options={devices.map((d) => ({ value: d.deviceId, label: d.label }))}
+                                onChange={setDeviceId}
+                                disabled={devices.length === 0}
+                                placeholder={devicesError ?? 'No microphone found'}
+                            />
+                            <FieldDescription>
                                 Headsets appear here once connected. Plug yours in and it shows up in the list.
-                            </p>
-                        </div>
+                            </FieldDescription>
+                        </Field>
                     ) : (
                         <>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="meeting-url">YouTube link</Label>
+                            <Field>
+                                <FieldLabel htmlFor="meeting-url">YouTube link</FieldLabel>
                                 <Input
                                     id="meeting-url"
+                                    className={FIELD}
                                     value={url}
                                     placeholder="https://www.youtube.com/watch?v=…"
                                     onChange={(e) => setUrl(e.target.value)}
                                 />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="meeting-seconds">Transcribe the first (seconds)</Label>
+                            </Field>
+                            <Field>
+                                <FieldLabel htmlFor="meeting-seconds">Transcribe the first (seconds)</FieldLabel>
                                 <Input
                                     id="meeting-seconds"
                                     inputMode="numeric"
-                                    className="w-32"
+                                    className={cn(FIELD, 'w-32')}
                                     value={seconds}
                                     onChange={(e) => setSeconds(e.target.value.replace(/\D/g, ''))}
                                 />
-                                <p className="text-xs text-muted-foreground">Up to {MAX_YOUTUBE_SECONDS} seconds.</p>
-                            </div>
+                                <FieldDescription>Up to {MAX_YOUTUBE_SECONDS} seconds.</FieldDescription>
+                            </Field>
                         </>
                     )}
                 </div>
@@ -186,12 +184,12 @@ export function StartMeetingDialog({
                 )}
 
                 <DialogFooter>
-                    <Button variant="outline" disabled={state.starting} onClick={() => onOpenChange(false)}>
+                    <Button variant="secondary" disabled={state.starting} onClick={() => onOpenChange(false)}>
                         Cancel
                     </Button>
                     <Button disabled={!canStart} onClick={() => void submit()}>
                         {state.starting && <Spinner className="mr-2 size-4" />}
-                        {state.starting ? 'Starting…' : 'Start meeting'}
+                        {state.starting ? 'Starting…' : 'Start'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

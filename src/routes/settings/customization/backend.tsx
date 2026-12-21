@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { SettingField, SettingsPage, SettingsSection } from '@/components/settings-page';
+import { SettingField, SettingsPage } from '@/components/settings-page';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -47,7 +47,7 @@ function BackendSettings() {
 
     return (
         <SettingsPage title="Meetings Backend" description="Where the transcript server runs.">
-            <SettingsSection>
+            <div className="space-y-4">
                 <SettingField
                     label="Backend address"
                     htmlFor="backend-url"
@@ -55,8 +55,9 @@ function BackendSettings() {
                 >
                     <Input
                         id="backend-url"
+                        className="bg-muted"
                         value={url}
-                        placeholder="http://localhost:3000"
+                        placeholder="http://127.0.0.1:3000"
                         onChange={(e) => setUrl(e.target.value)}
                     />
                 </SettingField>
@@ -74,7 +75,7 @@ function BackendSettings() {
                         {state.backend === 'ok' ? 'Connected' : state.backend === 'down' ? 'Not reachable' : 'Not checked yet'}
                     </span>
                 </div>
-            </SettingsSection>
+            </div>
             {message && (
                 <Alert variant={message.ok ? 'default' : 'destructive'}>
                     <AlertDescription>{message.text}</AlertDescription>

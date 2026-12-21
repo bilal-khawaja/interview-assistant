@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* Only HeroUI's button. Its full stylesheet would override this app's theme variables. */
+@import "@heroui/styles/utilities";
+@import "@heroui/styles/components/button.css" layer(components);
+@import "@heroui/styles/components/chip.css" layer(components);
 
 @custom-variant dark (&:is(.dark *));
 
@@ -20,6 +24,17 @@
 }
 
 @theme inline {
+    --color-focus: var(--ring);
+    --color-default-soft: var(--default-soft);
+    --color-default-soft-foreground: var(--default-soft-foreground);
+    --color-success-soft: var(--success-soft);
+    --color-success-soft-foreground: var(--success-soft-foreground);
+    --color-warning-soft: var(--warning-soft);
+    --color-warning-soft-foreground: var(--warning-soft-foreground);
+    --color-danger-soft: var(--danger-soft);
+    --color-danger-soft-foreground: var(--danger-soft-foreground);
+    --color-danger: var(--destructive);
+    --ease-smooth: ease;
     --font-sans: var(--font-sans);
     --color-background: var(--background);
     --color-foreground: var(--foreground);
@@ -96,6 +111,15 @@
     --sidebar-accent-foreground: #1a1a1a;
     --sidebar-border: #e0e0e0;
     --sidebar-ring: #888888;
+    /* Soft chip colours */
+    --default-soft: var(--muted);
+    --default-soft-foreground: var(--muted-foreground);
+    --success-soft: color-mix(in oklab, var(--color-green-600) 15%, transparent);
+    --success-soft-foreground: var(--color-green-700);
+    --warning-soft: color-mix(in oklab, var(--color-amber-500) 18%, transparent);
+    --warning-soft-foreground: var(--color-amber-700);
+    --danger-soft: color-mix(in oklab, var(--color-red-600) 15%, transparent);
+    --danger-soft-foreground: var(--color-red-700);
 }
 
 .dark {
@@ -130,6 +154,46 @@
     --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
     --sidebar-border: hsl(240 3.7% 15.9%);
     --sidebar-ring: hsl(217.2 91.2% 59.8%);
+    --success-soft: color-mix(in oklab, var(--color-green-500) 20%, transparent);
+    --success-soft-foreground: var(--color-green-400);
+    --warning-soft: color-mix(in oklab, var(--color-amber-500) 20%, transparent);
+    --warning-soft-foreground: var(--color-amber-400);
+    --danger-soft: color-mix(in oklab, var(--color-red-500) 20%, transparent);
+    --danger-soft-foreground: var(--color-red-400);
+}
+
+/* What HeroUI's button expects from its theme, taken from this app's colours. */
+@layer components {
+    .button {
+        --disabled-opacity: 0.5;
+        --cursor-interactive: pointer;
+        --cursor-disabled: not-allowed;
+        --ring-offset-width: 2px;
+    }
+
+    .button--primary {
+        --button-bg: var(--color-blue-600);
+        --button-bg-hover: var(--color-blue-700);
+        --button-fg: #ffffff;
+    }
+
+    .button--secondary {
+        --button-bg: var(--secondary);
+        --button-bg-hover: var(--accent);
+        --button-fg: var(--secondary-foreground);
+    }
+
+    .button--outline,
+    .button--ghost {
+        --button-bg-hover: var(--accent);
+        --button-fg: currentColor;
+    }
+
+    .button--danger {
+        --button-bg: var(--destructive);
+        --button-bg-hover: color-mix(in oklab, var(--destructive) 90%, transparent);
+        --button-fg: #ffffff;
+    }
 }
 
 @layer base {

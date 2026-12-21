@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { IconArrowDown, IconPlugConnectedX } from '@tabler/icons-react';
+import { IconPlugConnectedX } from '@tabler/icons-react';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { formatClock, groupSegments, placeInterims, speakerIndex } from '@/lib/transcript-format';
@@ -124,7 +124,6 @@ export function TranscriptView({
                         setFollowing(true);
                     }}
                 >
-                    <IconArrowDown className="mr-1 size-4" />
                     {unseen > 0 ? `${unseen} new` : 'Jump to latest'}
                 </Button>
             )}

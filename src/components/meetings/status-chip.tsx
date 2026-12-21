@@ -1,3 +1,4 @@
+import { Chip } from '@heroui/react';
 import { cn } from '@/lib/utils';
 import type { Meeting, StreamStatus } from '@/types/transcript';
 
@@ -23,28 +24,27 @@ function describe(meeting: Meeting, status: StreamStatus | null): { label: strin
 }
 
 const TONES: Record<Tone, string> = {
-    good: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
-    warn: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
-    bad: 'bg-destructive/15 text-destructive',
-    idle: 'bg-muted text-muted-foreground',
+    good: 'bg-success-soft text-success-soft-foreground',
+    warn: 'bg-warning-soft text-warning-soft-foreground',
+    bad: 'bg-danger-soft text-danger-soft-foreground',
+    idle: 'bg-default-soft text-default-soft-foreground',
 };
 
 const DOTS: Record<Tone, string> = {
-    good: 'bg-emerald-500',
-    warn: 'bg-amber-500',
-    bad: 'bg-destructive',
-    idle: 'bg-muted-foreground/60',
+    good: 'bg-success-soft-foreground',
+    warn: 'bg-warning-soft-foreground',
+    bad: 'bg-danger-soft-foreground',
+    idle: 'bg-default-soft-foreground',
 };
 
 export function StatusChip({ meeting, status }: { meeting: Meeting; status: StreamStatus | null }) {
-    const { label, tone, pulse } = describe(meeting, status);
+    const { label, tone: described, pulse } = describe(meeting, status);
+    // A meeting that has ended reads red, one still going reads green.
+    const tone: Tone = label.startsWith('Ended') ? 'bad' : described;
     return (
-        <span
-            className={cn('inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium', TONES[tone])}
-            data-testid="status-chip"
-        >
-            <span className={cn('size-1.5 rounded-full', DOTS[tone], pulse && 'animate-pulse')} />
+        <Chip className={cn('gap-1.5 rounded-full px-3 whitespace-nowrap', TONES[tone])} data-testid="status-chip">
+            {pulse && <span className={cn('size-1.5 animate-pulse rounded-full', DOTS[tone])} />}
             {label}
-        </span>
+        </Chip>
     );
 }

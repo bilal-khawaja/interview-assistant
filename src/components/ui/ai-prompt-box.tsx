@@ -651,19 +651,14 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
             <Button
               variant="default"
               size="icon"
-              className={cn(
-                "h-8 w-8 rounded-full transition-all duration-200",
-                hasContent
-                  ? "bg-white hover:bg-white/80 text-[#1F2023]"
-                  : "bg-transparent hover:bg-gray-600/30 text-[#9CA3AF] hover:text-[#D1D5DB]"
-              )}
+              className="h-8 w-8 rounded-full bg-blue-600 text-white transition-all duration-200 hover:bg-blue-700"
               onClick={handleSubmit}
               disabled={(isLoading && !hasContent) || !hasContent}
             >
               {isLoading ? (
-                <Square className="h-4 w-4 fill-[#1F2023] animate-pulse" />
+                <Square className="h-4 w-4 fill-white animate-pulse" />
               ) : (
-                <ArrowUp className="h-4 w-4 text-[#1F2023]" />
+                <ArrowUp className="h-4 w-4 text-white" />
               )}
             </Button>
           </PromptInputAction>

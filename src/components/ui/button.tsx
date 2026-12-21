@@ -1,52 +1,69 @@
 import * as React from "react"
 import { Slot } from "@radix-ui/react-slot"
-import { cva, type VariantProps } from "class-variance-authority"
+import { Button as HeroButton } from "@heroui/react/button"
+import { buttonVariants as heroVariants } from "@heroui/styles/components/button"
 
 import { cn } from "@/lib/utils"
 
-const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
-        icon: "h-10 w-10",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
+// HeroUI's button behind the props the app already uses. Colours are set per variant
+// in index.css, from the app's theme.
+const VARIANTS = {
+  default: "primary",
+  destructive: "danger",
+  outline: "outline",
+  secondary: "secondary",
+  ghost: "ghost",
+  link: "ghost",
+} as const
+
+const SIZES = { default: "md", sm: "sm", lg: "lg", icon: "md" } as const
+
+type Appearance = {
+  variant?: keyof typeof VARIANTS
+  size?: keyof typeof SIZES
+  className?: string
+}
+
+function heroProps({ variant = "default", size = "default", className }: Appearance) {
+  return {
+    variant: VARIANTS[variant],
+    size: SIZES[size],
+    isIconOnly: size === "icon",
+    className: cn(variant === "link" && "underline-offset-4 hover:underline", className),
   }
-)
+}
+
+function buttonVariants(appearance: Appearance = {}) {
+  const { className, ...variants } = heroProps(appearance)
+  return cn(heroVariants(variants), className)
+}
 
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+    Omit<Appearance, "className"> {
   asChild?: boolean
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button"
+  ({ className, variant, size, asChild = false, disabled, title, ...props }, ref) => {
+    if (asChild) {
+      return (
+        <Slot
+          className={buttonVariants({ variant, size, className })}
+          ref={ref}
+          title={title}
+          {...props}
+        />
+      )
+    }
     return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
+      <HeroButton
+        {...(props as React.ComponentProps<typeof HeroButton>)}
+        {...heroProps({ variant, size, className })}
         ref={ref}
-        {...props}
+        isDisabled={disabled}
+        // HeroUI drops `title`, which the app uses for tooltips.
+        render={title ? (domProps) => <button {...(domProps as React.ButtonHTMLAttributes<HTMLButtonElement>)} title={title} /> : undefined}
       />
     )
   }

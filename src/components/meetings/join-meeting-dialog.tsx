@@ -11,7 +11,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { FIELD, SettingsDropdown } from '@/components/settings-dropdown';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { parseInviteToken } from '@/lib/invite-link';
@@ -62,10 +63,11 @@ export function JoinMeetingDialog({
                 </DialogHeader>
 
                 <div className="space-y-3">
-                    <div className="space-y-1.5">
-                        <Label htmlFor="join-link">Meeting link</Label>
+                    <Field>
+                        <FieldLabel htmlFor="join-link">Meeting link</FieldLabel>
                         <Input
                             id="join-link"
+                            className={FIELD}
                             autoFocus
                             value={link}
                             placeholder="interview-assistant://join/…"
@@ -74,7 +76,7 @@ export function JoinMeetingDialog({
                                 if (e.key === 'Enter' && canJoin) void submit();
                             }}
                         />
-                    </div>
+                    </Field>
 
                     <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
                         <div className="space-y-0.5">
@@ -88,21 +90,17 @@ export function JoinMeetingDialog({
                     </div>
 
                     {speak && (
-                        <div className="space-y-1.5">
-                            <Label htmlFor="join-mic">Microphone</Label>
-                            <Select value={deviceId} onValueChange={setDeviceId} disabled={devices.length === 0}>
-                                <SelectTrigger id="join-mic">
-                                    <SelectValue placeholder={devicesError ?? 'No microphone found'} />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {devices.map((d) => (
-                                        <SelectItem key={d.deviceId} value={d.deviceId}>
-                                            {d.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
+                        <Field>
+                            <FieldLabel htmlFor="join-mic">Microphone</FieldLabel>
+                            <SettingsDropdown
+                                id="join-mic"
+                                value={deviceId}
+                                options={devices.map((d) => ({ value: d.deviceId, label: d.label }))}
+                                onChange={setDeviceId}
+                                disabled={devices.length === 0}
+                                placeholder={devicesError ?? 'No microphone found'}
+                            />
+                        </Field>
                     )}
                 </div>
 
@@ -113,12 +111,12 @@ export function JoinMeetingDialog({
                 )}
 
                 <DialogFooter>
-                    <Button variant="outline" disabled={state.joining} onClick={() => onOpenChange(false)}>
+                    <Button variant="secondary" disabled={state.joining} onClick={() => onOpenChange(false)}>
                         Cancel
                     </Button>
                     <Button disabled={!canJoin} onClick={() => void submit()}>
                         {state.joining && <Spinner className="mr-2 size-4" />}
-                        {state.joining ? 'Joining…' : 'Join meeting'}
+                        {state.joining ? 'Joining…' : 'Join'}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -88,7 +88,7 @@ export function isConnectionError(message: string | null): boolean {
 
 export const BACKEND_URL_KEY = 'transcript.backendUrl';
 export const MIC_DEVICE_KEY = 'transcript.micDeviceId';
-export const DEFAULT_BACKEND_URL = 'http://localhost:3000';
+export const DEFAULT_BACKEND_URL = 'http://127.0.0.1:3000';
 
 /** Slack when matching partial text to the stored segment that covers it: both round to the millisecond. */
 const INTERIM_OVERLAP_MS = 50;
