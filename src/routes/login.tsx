@@ -80,7 +80,7 @@ function LoginPage() {
                         </Alert>
                     )}
                     {error && (
-                        <Alert variant="destructive">
+                        <Alert key={error} variant="destructive" onDismiss={() => authStore.clearError()}>
                             <AlertDescription>{error}</AlertDescription>
                         </Alert>
                     )}

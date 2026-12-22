@@ -178,7 +178,7 @@ export function StartMeetingDialog({
                 </div>
 
                 {state.error && (
-                    <Alert variant="destructive">
+                    <Alert key={state.error} variant="destructive" onDismiss={() => transcriptStore.clearError()}>
                         <AlertDescription>{state.error}</AlertDescription>
                     </Alert>
                 )}

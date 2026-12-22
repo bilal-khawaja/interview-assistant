@@ -77,7 +77,7 @@ function BackendSettings() {
                 </div>
             </div>
             {message && (
-                <Alert variant={message.ok ? 'default' : 'destructive'}>
+                <Alert key={message.text} variant={message.ok ? 'success' : 'destructive'} onDismiss={() => setMessage(null)}>
                     <AlertDescription>{message.text}</AlertDescription>
                 </Alert>
             )}

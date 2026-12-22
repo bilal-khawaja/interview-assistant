@@ -15,7 +15,9 @@ export type DbClient = {
 };
 
 export function createDb(databaseUrl: string = env.DATABASE_URL): DbClient {
-  const sql = new BunSQL(databaseUrl);
+  // Advisory locks reserve a connection each (one per live meeting and per chat following it),
+  // so the default of 10 leaves too few for queries.
+  const sql = new BunSQL(databaseUrl, { max: 30 });
   const db = drizzle<typeof schema, BunSQL>(sql, { schema });
   return { db, sql, close: () => sql.close() };
 }

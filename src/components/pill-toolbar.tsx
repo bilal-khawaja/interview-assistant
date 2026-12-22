@@ -106,7 +106,7 @@ export function PillToolbar() {
                         <p className="text-sm text-red-400">{error}</p>
                     ) : (
                         <div className="text-sm leading-normal text-white/90">
-                            <MarkdownRenderer content={reply} isStreaming={false} />
+                            <MarkdownRenderer content={reply} />
                         </div>
                     )}
                 </ScrollArea>

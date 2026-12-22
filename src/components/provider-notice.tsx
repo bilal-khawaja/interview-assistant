@@ -7,7 +7,7 @@ export function NotWiredNotice({ plain }: { plain?: boolean }) {
     if (plain) return <p className="text-sm text-muted-foreground">{NOT_WIRED}</p>;
 
     return (
-        <Alert>
+        <Alert dismissible={false}>
             <AlertDescription>{NOT_WIRED}</AlertDescription>
         </Alert>
     );

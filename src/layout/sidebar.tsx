@@ -14,9 +14,10 @@ import {
     SidebarMenuSubItem,
     useSidebar,
 } from '@/components/ui/sidebar';
-import { Link, useLocation } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { IconChevronRight, IconHome, IconSettings, IconUsersGroup } from '@tabler/icons-react';
 import { useMeetings } from '@/lib/transcript-client';
+import { getLastPage } from '@/lib/last-page';
 import { cn } from '@/lib/utils';
 import { SETTINGS_BACK, SETTINGS_NAV, type SettingsNavGroup } from '@/lib/settings-nav';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -71,7 +72,7 @@ function SettingsNav({ pathname }: { pathname: string }) {
             <SidebarMenu>
                 <SidebarMenuItem>
                     <SidebarMenuButton asChild className={NAV_BUTTON_CLASS}>
-                        <Link to={SETTINGS_BACK.to}>
+                        <Link to={getLastPage()}>
                             <BackIcon className="size-2" />
                             {SETTINGS_BACK.label}
                         </Link>
@@ -111,7 +112,8 @@ function SettingsNav({ pathname }: { pathname: string }) {
 }
 
 export function AppSidebar() {
-    const { pathname } = useLocation();
+    // The page on screen, not the one still loading, so the sidebar and main view switch together.
+    const pathname = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).pathname });
     const inSettings = pathname.startsWith('/settings');
     const { runningHere } = useMeetings();
 

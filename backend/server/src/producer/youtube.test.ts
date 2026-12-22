@@ -170,6 +170,37 @@ describe("downloadInRanges", () => {
     expect(total).toBe(2_000);
   });
 
+  test("a 403 renews the URL and carries on from the same range", async () => {
+    const urls: string[] = [];
+    const fn = (async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return String(input).startsWith("https://old") ? new Response("denied", { status: 403 }) : new Response(new Uint8Array(1_000));
+    }) as unknown as typeof fetch;
+    let renewed = 0;
+    const total = await drain(
+      downloadInRanges({
+        url: "https://old.invalid/a?x=1",
+        userAgent: "test",
+        contentLength: 2_000,
+        chunkBytes: 1_000,
+        fetchFn: fn,
+        retryBaseMs: 1,
+        signal: new AbortController().signal,
+        refresh: async () => {
+          renewed++;
+          return { url: "https://new.invalid/a?x=1", userAgent: "test2" };
+        },
+      }),
+    );
+    expect(renewed).toBe(1);
+    expect(total).toBe(2_000);
+    expect(urls).toEqual([
+      "https://old.invalid/a?x=1&range=0-999",
+      "https://new.invalid/a?x=1&range=0-999",
+      "https://new.invalid/a?x=1&range=1000-1999",
+    ]);
+  });
+
   test("gives up with a DownloadError after the retries are exhausted", async () => {
     const { fn, ranges } = fakeFetch(() => new Response("denied", { status: 403 }));
     await expect(

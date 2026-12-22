@@ -22,7 +22,7 @@ export class BackendApiError extends Error {
   }
 }
 
-const REQUEST_TIMEOUT_MS = 8_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 // Ending a meeting waits for the server to drain queued segments.
 const END_TIMEOUT_MS = 20_000;
 

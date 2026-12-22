@@ -10,7 +10,7 @@ const REFRESH_MS = 5_000;
  * Who is in the open meeting, shown on the meeting screen itself so the host sees people as
  * they arrive without opening a dialog. Everyone in the meeting, host included, can read it.
  */
-export function MeetingPeople({ meeting }: { meeting: Meeting }) {
+export function MeetingPeople({ meeting, actions }: { meeting: Meeting; actions?: ReactNode }) {
     const [members, setMembers] = useState<MeetingMember[]>([]);
     const live = meeting.status !== 'ended';
 
@@ -29,7 +29,7 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
         };
     }, [meeting.id, live]);
 
-    if (members.length === 0) return null;
+    if (members.length === 0 && !actions) return null;
     const host = members.find((member) => member.role === 'owner');
     const others = members.filter((member) => member !== host);
     return (
@@ -37,9 +37,11 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
             className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b px-4 py-2 text-xs"
             data-testid="meeting-people"
         >
+            {members.length > 0 && (
             <Group label="Members">
                 <PersonBadge className={BLUE}>{members.length === 1 ? 'Single' : 'Multiple'}</PersonBadge>
             </Group>
+            )}
             {host && (
                 <Group label="Host">
                     <PersonBadge className={YELLOW} title={host.email}>
@@ -47,6 +49,7 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
                     </PersonBadge>
                 </Group>
             )}
+            {members.length > 0 && (
             <Group label="Others">
                 {others.length === 0 ? (
                     <PersonBadge className={GREY}>None</PersonBadge>
@@ -58,6 +61,8 @@ export function MeetingPeople({ meeting }: { meeting: Meeting }) {
                     ))
                 )}
             </Group>
+            )}
+            {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
         </div>
     );
 }

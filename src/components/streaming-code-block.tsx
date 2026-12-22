@@ -1,7 +1,6 @@
-import { isValidElement, useEffect, useState } from 'react';
+import { isValidElement, useEffect, useMemo, useState } from 'react';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
-import { ensureLanguageLoaded, getHighlighter } from '@/lib/shiki';
-import { cn } from '@/lib/utils';
+import { getHighlighter, highlight, loadLanguage } from '@/lib/shiki';
 
 function getText(node: React.ReactNode): string {
     if (typeof node === 'string') return node;
@@ -21,34 +20,27 @@ function getCodeInfo(children: React.ReactNode) {
     return { code: getText(children.props.children), lang };
 }
 
-export function StreamingCodeBlock({
-    children,
-    skipHighlight,
-}: React.ComponentProps<'pre'> & { skipHighlight?: boolean }) {
+// Started as soon as chat code is on screen, not at the first code block.
+void getHighlighter();
+
+export function StreamingCodeBlock({ children }: React.ComponentProps<'pre'>) {
     const { code, lang } = getCodeInfo(children);
-    const [html, setHtml] = useState<string | null>(null);
+    const [loads, setLoads] = useState(0);
     const [copied, setCopied] = useState(false);
+    // Worked out while rendering, so a loaded language never shows a plain frame first.
+    const html = useMemo(() => highlight(code, lang), [code, lang, loads]);
+    const waiting = html === null;
 
     useEffect(() => {
-        if (skipHighlight) {
-            setHtml(null);
-            return;
-        }
+        if (!waiting) return;
         let cancelled = false;
-        getHighlighter().then(async (highlighter) => {
-            const loadedLang = await ensureLanguageLoaded(highlighter, lang);
-            if (cancelled) return;
-            setHtml(
-                highlighter.codeToHtml(code, {
-                    lang: loadedLang,
-                    theme: 'github-light',
-                }),
-            );
+        void loadLanguage(lang).then(() => {
+            if (!cancelled) setLoads((n) => n + 1);
         });
         return () => {
             cancelled = true;
         };
-    }, [code, lang, skipHighlight]);
+    }, [lang, waiting]);
 
     const handleCopy = async () => {
         await navigator.clipboard.writeText(code);
@@ -57,19 +49,14 @@ export function StreamingCodeBlock({
     };
 
     return (
-        <div className="group relative">
-            <button
-                type="button"
-                onClick={handleCopy}
-                aria-label="Copy code"
-                className={cn(
-                    'absolute top-2 right-2 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity',
-                    'hover:bg-accent hover:text-accent-foreground group-hover:opacity-100',
-                    copied && 'opacity-100',
-                )}
-            >
-                {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
-            </button>
+        <div className="code-block">
+            <div className="code-block-header">
+                <span>{lang}</span>
+                <button type="button" onClick={handleCopy} aria-label="Copy code" className="code-block-copy">
+                    {copied ? <IconCheck className="size-3.5" /> : <IconCopy className="size-3.5" />}
+                    {copied ? 'Copied' : 'Copy'}
+                </button>
+            </div>
             {html ? (
                 <div dangerouslySetInnerHTML={{ __html: html }} />
             ) : (

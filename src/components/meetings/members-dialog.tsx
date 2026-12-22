@@ -143,7 +143,7 @@ export function MembersDialog({
                 </DialogHeader>
 
                 {error && (
-                    <Alert variant="destructive">
+                    <Alert key={error} variant="destructive" onDismiss={() => setError(null)}>
                         <AlertDescription>{error}</AlertDescription>
                     </Alert>
                 )}

@@ -31,7 +31,7 @@ export type SettingsNavGroup = {
     items: SettingsNavItem[];
 };
 
-export const SETTINGS_BACK = { label: 'Back', to: '/ai', icon: IconArrowLeft } satisfies SettingsNavItem;
+export const SETTINGS_BACK = { label: 'Back', icon: IconArrowLeft };
 
 export const SETTINGS_NAV: SettingsNavGroup[] = [
     {

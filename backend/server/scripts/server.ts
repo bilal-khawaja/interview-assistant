@@ -18,6 +18,7 @@ import { createChatAgent, createSummarizerAgent } from "../src/mastra/agents";
 import { endOrphanedMeetings, startOrphanSweeper } from "../src/log/sweep";
 import { PgWakeBridge, WakeHub } from "../src/log/wake";
 import { InterimHub } from "../src/producer/interim";
+import { warmYoutube } from "../src/producer/youtube";
 import { createAuth } from "../src/auth/auth";
 import { InviteRepository, MemberRepository } from "../src/db/repositories/invite.repository";
 import { createApp } from "../src/server/app";
@@ -63,6 +64,11 @@ const host = new ChatHost({
   consumer: new TranscriptConsumer({
     hub,
     readAfter: (m, after, limit) => segments.readAfter(m, after, limit),
+    // Each running consumer holds a database connection for its lock, so it must not outlive its meeting.
+    isComplete: async (id) => {
+      const meeting = await sweepDeps.meetings.findById(id);
+      return !meeting || meeting.status === "ended";
+    },
     sql,
     cursors,
   }),
@@ -129,6 +135,9 @@ const app = createApp({
     maxBufferedBytes: 1_000_000,
   },
 });
+
+// Building the YouTube client blocks for seconds: do it now rather than during the first meeting start.
+void warmYoutube().catch((error) => console.warn("SERVER could not prepare YouTube", error));
 
 const server = Bun.serve({ port: env.PORT, fetch: app.fetch, websocket });
 console.log(`SERVER pid=${process.pid} listening on http://localhost:${server.port}`);

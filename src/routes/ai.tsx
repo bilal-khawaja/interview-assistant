@@ -17,6 +17,7 @@ import { useMeetings } from '@/lib/transcript-client';
 import { MeetingChatPane } from '@/components/meetings/meeting-chat-pane';
 import { MarkdownRenderer } from '@/components/markdown-renderer';
 import { BrowserFindBar } from '@/components/browser-find-bar';
+import { ChatDock, useDockHeight } from '@/components/chat-dock';
 import { ChatFindBar } from '@/components/chat-find-bar';
 import { PromptInputBox } from '@/components/ui/ai-prompt-box';
 import {
@@ -84,7 +85,7 @@ function ChatHeader() {
             </div>
         </div>
         {meetingChatError && (
-            <Alert variant="destructive" className="m-2 w-auto">
+            <Alert key={meetingChatError} variant="destructive" className="m-2 w-auto" onDismiss={() => setMeetingChatError(null)}>
                 <AlertDescription>Could not start a meeting chat: {meetingChatError}</AlertDescription>
             </Alert>
         )}
@@ -109,6 +110,7 @@ function BrowserTab({ url }: { url: string }) {
 
 function ChatPane({ tabId }: { tabId: string }) {
     const messagesRef = useRef<HTMLDivElement>(null);
+    const [dockRef, dockHeight] = useDockHeight();
     const tabs = useChatTabsStore((s) => s.tabs);
     const createTab = useChatTabsStore((s) => s.createTab);
     const setActiveTabId = useChatTabsStore((s) => s.setActiveTabId);
@@ -252,19 +254,19 @@ function ChatPane({ tabId }: { tabId: string }) {
     return (
         <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
             <ChatFindBar containerRef={messagesRef} />
-            <ScrollArea className="mt-2 flex-1">
-                <div ref={messagesRef} className="p-4 sm:p-6">
+            <ScrollArea className="mt-2 min-h-0 flex-1">
+                <div ref={messagesRef} className="p-4 sm:p-6" style={{ paddingBottom: dockHeight }}>
                     {!isEmpty && (
                         <div className="mx-auto w-full max-w-2xl space-y-6">
                             {tab.messages.map((message, index) => (
                                 <div key={index} className={message.role === 'user' ? 'text-right' : ''}>
                                     {message.role === 'user' ? (
-                                        <span className="inline-block rounded-2xl bg-muted px-4 py-2 text-sm text-foreground">
+                                        <span className="inline-block rounded-2xl bg-blue-600 px-4 py-2 text-sm text-white">
                                             {message.content}
                                         </span>
                                     ) : (
                                         <div className="text-sm leading-normal text-foreground break-words">
-                                            <MarkdownRenderer content={message.content} isStreaming={false} />
+                                            <MarkdownRenderer content={message.content} />
                                         </div>
                                     )}
                                 </div>
@@ -290,13 +292,13 @@ function ChatPane({ tabId }: { tabId: string }) {
                                 </ChainOfThought>
                             )}
                             {tab.error && (
-                                <Alert variant="destructive">
+                                <Alert key={tab.error} variant="destructive" onDismiss={() => setError(tab.id, null)}>
                                     <AlertDescription>{tab.error}</AlertDescription>
                                 </Alert>
                             )}
                             {tab.streamingText && (
                                 <div className="min-h-40 text-sm leading-normal text-foreground break-words">
-                                    <MarkdownRenderer content={tab.streamingText} isStreaming={tab.isStreaming} />
+                                    <MarkdownRenderer content={tab.streamingText} />
                                 </div>
                             )}
                         </div>
@@ -308,32 +310,30 @@ function ChatPane({ tabId }: { tabId: string }) {
             {isEmpty && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <h1 className="cursor-default select-none text-3xl font-semibold tracking-tight text-foreground text-center [text-shadow:_0_0_10px_rgba(0,0,0,0.15)]">
-                        Get started
+                        What are we doing today?
                     </h1>
                 </div>
             )}
 
-            <div className="shrink-0 flex justify-center w-full p-4 sm:p-6 pt-0">
-                <div className="w-full max-w-[90%] sm:max-w-md md:max-w-lg lg:max-w-2xl min-w-[260px] mx-auto">
-                    <PromptInputBox
-                        onSend={handleSend}
-                        isLoading={tab.isStreaming}
-                        placeholder="Ask something..."
-                        models={MODELS.map((m) => ({ label: m.label, value: m.value }))}
-                        model={model}
-                        onModelChange={setModel}
-                        webSearch={webSearch && selectedModel.webSearch}
-                        onWebSearchChange={setWebSearch}
-                        webSearchDisabled={!selectedModel.webSearch}
-                        reasoning={reasoning && selectedModel.reasoning}
-                        onReasoningChange={setReasoning}
-                        reasoningDisabled={!selectedModel.reasoning}
-                        reasoningEffort={reasoningEffort}
-                        onReasoningEffortChange={(v) => setReasoningEffort(v as ReasoningEffort)}
-                        reasoningEfforts={[...REASONING_EFFORTS]}
-                    />
-                </div>
-            </div>
+            <ChatDock ref={dockRef}>
+                <PromptInputBox
+                    onSend={handleSend}
+                    isLoading={tab.isStreaming}
+                    placeholder="Ask something..."
+                    models={MODELS.map((m) => ({ label: m.label, value: m.value }))}
+                    model={model}
+                    onModelChange={setModel}
+                    webSearch={webSearch && selectedModel.webSearch}
+                    onWebSearchChange={setWebSearch}
+                    webSearchDisabled={!selectedModel.webSearch}
+                    reasoning={reasoning && selectedModel.reasoning}
+                    onReasoningChange={setReasoning}
+                    reasoningDisabled={!selectedModel.reasoning}
+                    reasoningEffort={reasoningEffort}
+                    onReasoningEffortChange={(v) => setReasoningEffort(v as ReasoningEffort)}
+                    reasoningEfforts={[...REASONING_EFFORTS]}
+                />
+            </ChatDock>
         </div>
     );
 }

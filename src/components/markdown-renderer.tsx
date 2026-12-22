@@ -1,48 +1,32 @@
-import { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { StreamingCodeBlock } from '@/components/streaming-code-block';
 import { cn } from '@/lib/utils';
 
-export function MarkdownRenderer({
-    content,
-    isStreaming,
-    className,
-}: {
-    content: string;
-    isStreaming?: boolean;
-    className?: string;
-}) {
-    const fenceCount = (content.match(/```/g) ?? []).length;
-    const skipHighlight = Boolean(isStreaming) && fenceCount % 2 !== 0;
+// Outside the component: new renderers on each render would remount every code block.
+const COMPONENTS = {
+    pre: StreamingCodeBlock,
+    code: ({ className, children, ...props }: React.ComponentProps<'code'>) => {
+        const isBlock = /language-/.test(className ?? '');
+        if (!isBlock) {
+            return (
+                <code className="inline-code" {...props}>
+                    {children}
+                </code>
+            );
+        }
+        return (
+            <code className={className} {...props}>
+                {children}
+            </code>
+        );
+    },
+};
 
-    const components = useMemo(
-        () => ({
-            pre: (props: React.ComponentProps<'pre'>) => (
-                <StreamingCodeBlock {...props} skipHighlight={skipHighlight} />
-            ),
-            code: ({ className, children, ...props }: React.ComponentProps<'code'>) => {
-                const isBlock = /language-/.test(className ?? '');
-                if (!isBlock) {
-                    return (
-                        <code className="inline-code" {...props}>
-                            {children}
-                        </code>
-                    );
-                }
-                return (
-                    <code className={className} {...props}>
-                        {children}
-                    </code>
-                );
-            },
-        }),
-        [skipHighlight],
-    );
-
+export function MarkdownRenderer({ content, className }: { content: string; className?: string }) {
     return (
         <div className={cn('prose-basic', className)}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
                 {content}
             </ReactMarkdown>
         </div>

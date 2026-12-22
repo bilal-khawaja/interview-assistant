@@ -40,7 +40,7 @@ const DOTS: Record<Tone, string> = {
 export function StatusChip({ meeting, status }: { meeting: Meeting; status: StreamStatus | null }) {
     const { label, tone: described, pulse } = describe(meeting, status);
     // A meeting that has ended reads red, one still going reads green.
-    const tone: Tone = label.startsWith('Ended') ? 'bad' : described;
+    const tone: Tone = label.startsWith('Ended') ? 'warn' : described;
     return (
         <Chip className={cn('gap-1.5 rounded-full px-3 whitespace-nowrap', TONES[tone])} data-testid="status-chip">
             {pulse && <span className={cn('size-1.5 animate-pulse rounded-full', DOTS[tone])} />}

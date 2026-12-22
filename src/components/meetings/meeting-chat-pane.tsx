@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { Shimmer } from '@/components/ai-elements/shimmer';
+import { ChatDock, useDockHeight } from '@/components/chat-dock';
 import { ChatFindBar } from '@/components/chat-find-bar';
 import { MarkdownRenderer } from '@/components/markdown-renderer';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -22,7 +23,7 @@ function MessageRow({ message, onRetry }: { message: ChatViewMessage; onRetry: (
             <div className="text-right">
                 <span
                     className={cn(
-                        'inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2 text-left text-sm text-foreground',
+                        'inline-block max-w-full whitespace-pre-wrap break-words rounded-2xl bg-blue-600 px-4 py-2 text-left text-sm text-white',
                         message.delivery === 'sending' && 'opacity-60',
                         message.delivery === 'failed' && 'ring-1 ring-destructive',
                     )}
@@ -46,7 +47,7 @@ function MessageRow({ message, onRetry }: { message: ChatViewMessage; onRetry: (
     }
     return (
         <div className="break-words text-sm leading-normal text-foreground">
-            <MarkdownRenderer content={message.content} isStreaming={false} />
+            <MarkdownRenderer content={message.content} />
         </div>
     );
 }
@@ -56,6 +57,7 @@ export function MeetingChatPane({ meetingId, chatId }: { meetingId: string; chat
     const chat = useMeetingChat(chatId);
     const messagesRef = useRef<HTMLDivElement>(null);
     const bottomRef = useRef<HTMLDivElement>(null);
+    const [dockRef, dockHeight] = useDockHeight();
     const messageCount = chat?.messages.length ?? 0;
     const pending = chat?.pending ?? false;
 
@@ -67,7 +69,7 @@ export function MeetingChatPane({ meetingId, chatId }: { meetingId: string; chat
 
     useEffect(() => {
         bottomRef.current?.scrollIntoView({ block: 'end' });
-    }, [messageCount, pending]);
+    }, [messageCount, pending, dockHeight]);
 
     const trouble =
         chat?.status === 'degraded' || chat?.status === 'reconnecting' ? (chat.detail ?? 'Connection problem') : null;
@@ -85,8 +87,8 @@ export function MeetingChatPane({ meetingId, chatId }: { meetingId: string; chat
                     </AlertDescription>
                 </Alert>
             )}
-            <ScrollArea className={cn('mt-2 flex-1', isEmpty && 'flex items-center justify-center')}>
-                <div ref={messagesRef} className="p-4 sm:p-6">
+            <ScrollArea className={cn('mt-2 min-h-0 flex-1', isEmpty && 'flex items-center justify-center')}>
+                <div ref={messagesRef} className="p-4 sm:p-6" style={{ paddingBottom: dockHeight }}>
                     {isEmpty ? (
                         <div className="pointer-events-none mx-auto max-w-sm cursor-default select-none text-center">
                             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Ask about this meeting</h1>
@@ -109,38 +111,36 @@ export function MeetingChatPane({ meetingId, chatId }: { meetingId: string; chat
                                 </div>
                             )}
                             {chat?.error && (
-                                <Alert variant="destructive">
+                                <Alert key={chat.error} variant="destructive">
                                     <AlertDescription>{chat.error}</AlertDescription>
                                 </Alert>
                             )}
-                            <div ref={bottomRef} />
+                            <div ref={bottomRef} style={{ scrollMarginBottom: dockHeight }} />
                         </div>
                     )}
                 </div>
             </ScrollArea>
 
-            <div className="shrink-0 flex justify-center w-full p-4 sm:p-6 pt-0">
-                <div className="w-full max-w-[90%] sm:max-w-md md:max-w-lg lg:max-w-2xl min-w-[260px] mx-auto">
-                    {/* Same box as /ai. A message sent while an answer is pending is queued by the backend. */}
-                    <PromptInputBox
-                        onSend={(text) => void meetingChatStore.send(chatId, text)}
-                        placeholder="Ask about the meeting..."
-                        models={MODEL_OPTIONS}
-                        model={MEETING_CHAT_MODEL}
-                        onModelChange={NOTHING}
-                        modelDisabled
-                        attachDisabled
-                        webSearch={false}
-                        onWebSearchChange={NOTHING}
-                        webSearchDisabled
-                        reasoning={false}
-                        onReasoningChange={NOTHING}
-                        reasoningDisabled
-                        reasoningEffort="medium"
-                        onReasoningEffortChange={NOTHING}
-                    />
-                </div>
-            </div>
+            <ChatDock ref={dockRef}>
+                {/* Same box as /ai. A message sent while an answer is pending is queued by the backend. */}
+                <PromptInputBox
+                    onSend={(text) => void meetingChatStore.send(chatId, text)}
+                    placeholder="Ask about the meeting..."
+                    models={MODEL_OPTIONS}
+                    model={MEETING_CHAT_MODEL}
+                    onModelChange={NOTHING}
+                    modelDisabled
+                    attachDisabled
+                    webSearch={false}
+                    onWebSearchChange={NOTHING}
+                    webSearchDisabled
+                    reasoning={false}
+                    onReasoningChange={NOTHING}
+                    reasoningDisabled
+                    reasoningEffort="medium"
+                    onReasoningEffortChange={NOTHING}
+                />
+            </ChatDock>
         </div>
     );
 }

@@ -35,7 +35,7 @@ interface ChatTabsState {
   appendStreamChunk: (tabId: string, type: 'text' | 'reasoning', delta: string) => void;
   finalizeStream: (tabId: string) => void;
   setNonStreamResult: (tabId: string, text: string, reasoning?: string) => void;
-  setError: (tabId: string, message: string) => void;
+  setError: (tabId: string, message: string | null) => void;
   setStreaming: (tabId: string, isStreaming: boolean) => void;
   updateTabTitle: (tabId: string, title: string) => void;
   setModel: (tabId: string, model: string) => void;
@@ -169,7 +169,17 @@ export const useChatTabsStore = create<ChatTabsState>()(
           return existing.id;
         }
         const tab = newMeetingTab(meetingId, chatId, title);
-        set((state) => ({ tabs: [...state.tabs, tab], activeTabId: tab.id }));
+        // An untouched "New chat" is only a placeholder; it should not sit beside the chat being opened.
+        const isPlaceholder = (t: ChatTab) =>
+          t.type === 'chat' && t.messages.length === 0 && !t.isStreaming && !t.streamingText && !t.error;
+        set((state) => {
+          const kept = state.tabs.filter((t) => !isPlaceholder(t) || t.id === state.pinnedTabId);
+          return {
+            tabs: [...kept, tab],
+            activeTabId: tab.id,
+            pinnedTabId: kept.some((t) => t.id === state.pinnedTabId) ? state.pinnedTabId : null,
+          };
+        });
         return tab.id;
       },
 

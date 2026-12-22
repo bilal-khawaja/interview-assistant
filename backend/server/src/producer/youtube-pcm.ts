@@ -1,9 +1,8 @@
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Innertube } from "youtubei.js";
 import { LIVE_BYTES_PER_SECOND } from "./live-audio";
-import { CLIENT_PROFILES, downloadInRanges, parseVideoId, resolveAudio } from "./youtube";
+import { CLIENT_PROFILES, downloadInRanges, parseVideoId, resolveAudio, sharedInnertube } from "./youtube";
 
 export type YoutubePcmOptions = {
   url: string;
@@ -22,7 +21,7 @@ const CHUNK_BYTES = LIVE_BYTES_PER_SECOND / 10; // 100 ms
  */
 export async function* youtubeAsMicrophone(options: YoutubePcmOptions): AsyncGenerator<Uint8Array> {
   const videoId = parseVideoId(options.url);
-  const youtube = await Innertube.create({ retrieve_player: true });
+  const youtube = await sharedInnertube();
   const abort = new AbortController();
   const stop = () => abort.abort();
   options.signal.addEventListener("abort", stop, { once: true });

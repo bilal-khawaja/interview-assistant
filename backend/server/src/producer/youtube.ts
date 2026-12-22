@@ -12,6 +12,7 @@ export type YoutubeOptions = {
 
 const BURST_SECONDS = 5;
 const CHUNK_BYTES = 1_000_000;
+const MAX_URL_REFRESHES = 4;
 
 export type ClientProfile = { name: "VISIONOS" | "IOS"; userAgent: string };
 
@@ -29,7 +30,7 @@ export const CLIENT_PROFILES: readonly ClientProfile[] = [
 
 export class InvalidYoutubeUrlError extends Error {
   constructor(input: string) {
-    super(`could not find a YouTube video id in "${input}"`);
+    super(`could not find a YouTube video id in "${input.length > 60 ? `${input.slice(0, 60)}…` : input}"`);
     this.name = "InvalidYoutubeUrlError";
   }
 }
@@ -67,6 +68,8 @@ export type RangeDownloadOptions = {
   maxBytes?: number;
   retries?: number;
   retryBaseMs?: number;
+  /** Called when YouTube answers 403 (a URL it has stopped honouring): returns a fresh URL to carry on with. */
+  refresh?: () => Promise<{ url: string; userAgent: string }>;
 };
 
 export class DownloadError extends Error {
@@ -84,6 +87,8 @@ export async function* downloadInRanges(
   const retries = options.retries ?? 3;
   const retryBaseMs = options.retryBaseMs ?? 250;
   const total = Math.min(options.contentLength, options.maxBytes ?? options.contentLength);
+  let { url, userAgent } = options;
+  let refreshes = 0;
 
   for (let start = 0; start < total; start += chunkBytes) {
     if (options.signal.aborted) return;
@@ -92,10 +97,16 @@ export async function* downloadInRanges(
 
     for (let attempt = 0; attempt <= retries; attempt++) {
       try {
-        const response = await fetchFn(`${options.url}&range=${start}-${end}`, {
-          headers: { "User-Agent": options.userAgent },
+        const response = await fetchFn(`${url}&range=${start}-${end}`, {
+          headers: { "User-Agent": userAgent },
           signal: options.signal,
         });
+        if (response.status === 403 && options.refresh && refreshes < MAX_URL_REFRESHES) {
+          refreshes++;
+          ({ url, userAgent } = await options.refresh());
+          attempt--; // a new URL gets a fresh attempt at this range
+          continue;
+        }
         if (!response.ok) throw new DownloadError(`range ${start}-${end} returned ${response.status}`);
         yield new Uint8Array(await response.arrayBuffer());
         lastError = undefined;
@@ -186,12 +197,27 @@ export async function resolveAudio(
   };
 }
 
+// Building the client downloads and parses YouTube's player script, which blocks the event loop for
+// seconds. Do it once per process, not once per meeting, so other requests are not starved.
+let innertube: Promise<Innertube> | undefined;
+export function sharedInnertube(): Promise<Innertube> {
+  innertube ??= Innertube.create({ retrieve_player: true }).catch((error) => {
+    innertube = undefined;
+    throw error;
+  });
+  return innertube;
+}
+
+export async function warmYoutube(): Promise<void> {
+  await sharedInnertube();
+}
+
 export class YoutubeDeepgramSource implements TranscriptSource {
   constructor(private readonly options: YoutubeOptions) {}
 
   async *stream(signal: AbortSignal): AsyncGenerator<SourceSegment> {
     const videoId = parseVideoId(this.options.url);
-    const youtube = await Innertube.create({ retrieve_player: true });
+    const youtube = await sharedInnertube();
 
     let resolved: ResolvedAudio | undefined;
     let lastError: unknown;
@@ -219,6 +245,20 @@ export class YoutubeDeepgramSource implements TranscriptSource {
         contentLength,
         signal,
         maxBytes,
+        refresh: async () => {
+          // Resolve again, trying each client in turn, starting with the other one.
+          const order = [...CLIENT_PROFILES].sort((a) => (a.userAgent === userAgent ? 1 : -1));
+          let failure: unknown;
+          for (const profile of order) {
+            try {
+              const next = await resolveAudio(youtube, videoId, profile);
+              return { url: next.url, userAgent: next.userAgent };
+            } catch (error) {
+              failure = error;
+            }
+          }
+          throw new DownloadError("could not renew the YouTube audio link", { cause: failure });
+        },
       }),
       bytesPerSecond,
       signal,

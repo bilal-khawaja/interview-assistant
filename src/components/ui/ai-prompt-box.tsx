@@ -399,7 +399,7 @@ export const PromptInputBox = React.forwardRef((props: PromptInputBoxProps, ref:
       isLoading={isLoading}
       onSubmit={handleSubmit}
       className={cn(
-        "w-full bg-[#1F2023] border-[#444444] shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300 ease-in-out",
+        "w-full bg-[#1F2023]/80 backdrop-blur-xl border-[#444444] shadow-[0_8px_30px_rgba(0,0,0,0.24)] transition-all duration-300 ease-in-out",
         isDragging && "border-[#1EAEDB] border-2",
         className
       )}

@@ -4,6 +4,7 @@ import { Chip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { transcriptStore } from '@/lib/transcript-client';
 import type { MeetingsState } from '@/lib/transcript-store';
 import { cn } from '@/lib/utils';
@@ -57,7 +58,7 @@ function MeetingRow({
                         Live
                     </Chip>
                 ) : (
-                    <Chip className="rounded-full bg-danger-soft px-3 text-danger-soft-foreground">Ended</Chip>
+                    <Chip className="rounded-full bg-warning-soft px-3 text-warning-soft-foreground">Ended</Chip>
                 )}
             </TableCell>
             <TableCell className="text-muted-foreground">{meeting.role === 'participant' ? 'Participant' : 'Host'}</TableCell>
@@ -99,7 +100,7 @@ export function MeetingList({ state, onOpen }: { state: MeetingsState; onOpen?: 
                 <p className="py-4 text-center text-sm text-muted-foreground">No meetings yet. Start one to see it here.</p>
             )}
             {meetings.length > 0 && (
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <ScrollArea className="min-h-0 flex-1" viewportClassName="[&>div]:!block">
                     <Table className="table-fixed">
                         <TableHeader>
                             <TableRow>
@@ -120,7 +121,7 @@ export function MeetingList({ state, onOpen }: { state: MeetingsState; onOpen?: 
                             ))}
                         </TableBody>
                     </Table>
-                </div>
+                </ScrollArea>
             )}
         </div>
     );

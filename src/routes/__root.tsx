@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth-client';
 import { guardRedirect } from '@/lib/auth-guard';
 import { usePendingInvite } from '@/lib/invite-inbox';
 import { startInviteLinks } from '@/lib/invite-link-client';
+import { rememberPage } from '@/lib/last-page';
 import { startAppSession } from '@/lib/session-client';
 
 const queryClient = new QueryClient();
@@ -25,6 +26,7 @@ function RootLayout() {
     const { auth } = useAuth();
     const pathname = useRouterState({ select: (state) => state.location.pathname });
     const navigate = useNavigate();
+    useEffect(() => rememberPage(pathname), [pathname]);
     const redirect = guardRedirect(auth, pathname, hasPendingInvite);
 
     useEffect(() => {

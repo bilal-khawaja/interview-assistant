@@ -119,7 +119,7 @@ function MeetingsPage() {
     const canChat = isOwner && live;
     const canInvite = !!meeting && (isParticipant || (isOwner && meeting.status !== 'ended'));
     const hasChat = !!meeting && chatTabs.some((t) => t.type === 'meeting' && t.meetingId === meeting.id);
-    const showOpenChat = (isOwner && hasChat) || (view === 'history' && !runningHere);
+    const showOpenChat = isOwner && hasChat && view !== 'history';
 
     const startChat = async () => {
         if (!meeting || chatStarting) return;
@@ -193,7 +193,7 @@ function MeetingsPage() {
     return (
         <SidebarProvider style={{ '--sidebar-width': '18rem' } as CSSProperties}>
             <AppSidebar />
-            <AppSidebarInset className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden bg-background">
+            <AppSidebarInset className="relative flex h-screen min-w-0 flex-1 flex-col overflow-hidden bg-background">
                 {/* The root layout lays a window-drag strip over the top 2rem; without no-drag the
                     upper part of these buttons would drag the window instead of being clickable. */}
                 <div
@@ -201,41 +201,11 @@ function MeetingsPage() {
                     style={{ WebkitAppRegion: 'no-drag' } as CSSProperties}
                 >
                     <SidebarToggle live={runningHere} />
-                    <div className="ml-auto flex items-center gap-2">
-                        {isParticipant && (
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                disabled={state.ending}
-                                onClick={() => setLeaveOpen(true)}
-                            >
-                                {state.ending && <Spinner className="mr-2 size-4" />}
-                                Leave
-                            </Button>
-                        )}
-                        {runningHere && (
-                            <Button
-                                variant="destructive"
-                                size="sm"
-                                className="text-white"
-                                disabled={state.ending}
-                                onClick={() => setEndOpen(true)}
-                            >
-                                {state.ending && <Spinner className="mr-2 size-4" />}
-                                {state.ending ? 'Ending…' : 'End meeting'}
-                            </Button>
-                        )}
-                    </div>
                 </div>
 
                 {chatError && (
-                    <Alert variant="destructive" className="m-3 w-auto">
-                        <AlertDescription className="flex items-start justify-between gap-2">
-                            <span>Could not start a chat: {chatError}</span>
-                            <button type="button" className="text-xs underline" onClick={() => setChatError(null)}>
-                                Dismiss
-                            </button>
-                        </AlertDescription>
+                    <Alert key={chatError} variant="destructive" className="m-3 w-auto" onDismiss={() => setChatError(null)}>
+                        <AlertDescription>Could not start a chat: {chatError}</AlertDescription>
                     </Alert>
                 )}
 
@@ -294,7 +264,38 @@ function MeetingsPage() {
                                     </span>
                                 </div>
 
-                                <MeetingPeople key={meeting.id} meeting={meeting} />
+                                <MeetingPeople
+                                    key={meeting.id}
+                                    meeting={meeting}
+                                    actions={
+                                        isParticipant || runningHere ? (
+                                            <>
+                                                {isParticipant && (
+                                                    <Button
+                                                        variant="outline"
+                                                        className="!h-6 !min-h-0 !px-2.5 text-xs"
+                                                        disabled={state.ending}
+                                                        onClick={() => setLeaveOpen(true)}
+                                                    >
+                                                        {state.ending && <Spinner className="mr-1.5 size-3" />}
+                                                        Leave
+                                                    </Button>
+                                                )}
+                                                {runningHere && (
+                                                    <Button
+                                                        variant="destructive"
+                                                        className="!h-6 !min-h-0 !bg-red-600 !px-2.5 text-xs !text-white hover:!bg-red-700"
+                                                        disabled={state.ending}
+                                                        onClick={() => setEndOpen(true)}
+                                                    >
+                                                        {state.ending && <Spinner className="mr-1.5 size-3" />}
+                                                        {state.ending ? 'Ending…' : 'End meeting'}
+                                                    </Button>
+                                                )}
+                                            </>
+                                        ) : undefined
+                                    }
+                                />
 
                                 {trouble && (
                                     <Alert className="mx-4 mt-3 w-auto">
@@ -306,17 +307,13 @@ function MeetingsPage() {
                                     </Alert>
                                 )}
                                 {state.error && (
-                                    <Alert variant="destructive" className="mx-4 mt-3 w-auto">
-                                        <AlertDescription className="flex items-start justify-between gap-2">
-                                            <span>{state.error}</span>
-                                            <button
-                                                type="button"
-                                                className="text-xs underline"
-                                                onClick={() => transcriptStore.clearError()}
-                                            >
-                                                Dismiss
-                                            </button>
-                                        </AlertDescription>
+                                    <Alert
+                                        key={state.error}
+                                        variant="destructive"
+                                        className="mx-4 mt-3 w-auto"
+                                        onDismiss={() => transcriptStore.clearError()}
+                                    >
+                                        <AlertDescription>{state.error}</AlertDescription>
                                     </Alert>
                                 )}
 
@@ -330,9 +327,16 @@ function MeetingsPage() {
                                     }
                                 />
                             </>
-                        ) : (
-                            <div className="flex flex-1 -translate-y-4 flex-col items-center justify-center gap-3 p-6 text-center">
-                                {/* Lifted by half the header's height: the centre of the window, not of the area under the header. */}
+                        ) : null}
+                    </section>
+                    )}
+                    </div>
+                </div>
+
+                {/* Centred on the window itself, not on the space under the tabs. */}
+                {view === 'meeting' && !meeting && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                            <div className="pointer-events-auto flex flex-col items-center justify-center gap-3 p-6 text-center">
                                 <IconMicrophone className="size-10 text-muted-foreground" />
                                 <h2 className="text-lg font-semibold">No meeting open</h2>
                                 <p className="max-w-sm text-sm text-muted-foreground">
@@ -340,7 +344,7 @@ function MeetingsPage() {
                                     meeting is open, use Add Member to get a link for others to join.
                                 </p>
                                 {state.error && (
-                                    <Alert variant="destructive" className="max-w-sm">
+                                    <Alert key={state.error} variant="destructive" className="max-w-sm" onDismiss={() => transcriptStore.clearError()}>
                                         <AlertDescription>{state.error}</AlertDescription>
                                     </Alert>
                                 )}
@@ -353,11 +357,8 @@ function MeetingsPage() {
                                     </Button>
                                 </div>
                             </div>
-                        )}
-                    </section>
-                    )}
                     </div>
-                </div>
+                )}
 
                 <StartMeetingDialog open={startOpen} onOpenChange={setStartOpen} state={state} />
                 <JoinMeetingDialog open={joinOpen} onOpenChange={setJoinOpen} state={state} initialLink={joinLink} />
@@ -413,13 +414,13 @@ function MeetingsPage() {
                             </Button>
                             <Button
                                 variant="destructive"
-                                className="text-white"
+                                className="!bg-red-600 !text-white hover:!bg-red-700"
                                 onClick={() => {
                                     setEndOpen(false);
                                     void transcriptStore.endMeeting();
                                 }}
                             >
-                                End meeting
+                                End
                             </Button>
                         </DialogFooter>
                     </DialogContent>
